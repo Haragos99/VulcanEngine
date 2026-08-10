@@ -79,22 +79,9 @@ them there automatically.
 
 ---
 
-## Project layout
+## Result
 
-```
-Vulcan/
-├─ CMakeLists.txt        # build + shader compilation
-├─ CMakePresets.json     # vcpkg toolchain preset
-├─ shaders/
-│  ├─ shader.vert        # vertex shader (MVP transform, color, uv)
-│  └─ shader.frag        # fragment shader (texture * tint)
-└─ src/
-   ├─ Math.hpp           # base math library (GLM wrapper, Vulkan clip space)
-   ├─ Camera.hpp         # orbit camera (keyboard move, mouse rotate, scroll zoom)
-   ├─ Vertex.hpp         # vertex format + cube/plane geometry
-   ├─ VulkanApp.hpp/.cpp # the Vulkan renderer
-   └─ main.cpp           # entry point
-```
+![Vulcan Demo](resources/result.png)
 
 ## Architecture at a glance
 
