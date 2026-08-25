@@ -1,21 +1,70 @@
-#include "Graphics.hpp"
+#include "Swapchain.hpp"
 #include "VulkanUtils.hpp"
 
-#include <array>
-#include <vector>
 #include <algorithm>
+#include <array>
 #include <limits>
 
 using namespace vkutil;
 
-void Graphics::createSwapchain() {
+Swapchain::Swapchain(const VulkanDevice& device, GLFWwindow* window)
+    : device_(device), window_(window) {
+    createSwapchain();
+    createImageViews();
+    createRenderPass();
+    createDepthResources();
+    createFramebuffers();
+}
+
+Swapchain::~Swapchain() {
+    destroySizeDependentResources();
+    if (renderPass_) vkDestroyRenderPass(device_.handle(), renderPass_, nullptr);
+}
+
+void Swapchain::recreate() {
+    int w = 0, h = 0;
+    glfwGetFramebufferSize(window_, &w, &h);
+    while (w == 0 || h == 0) { // minimized
+        glfwGetFramebufferSize(window_, &w, &h);
+        glfwWaitEvents();
+    }
+    device_.waitIdle();
+
+    destroySizeDependentResources();
+
+    createSwapchain();
+    createImageViews();
+    createDepthResources();
+    createFramebuffers();
+}
+
+void Swapchain::destroySizeDependentResources() {
+    VkDevice dev = device_.handle();
+    if (depthView_)   vkDestroyImageView(dev, depthView_, nullptr);
+    if (depthImage_)  vkDestroyImage(dev, depthImage_, nullptr);
+    if (depthMemory_) vkFreeMemory(dev, depthMemory_, nullptr);
+    depthView_ = VK_NULL_HANDLE; depthImage_ = VK_NULL_HANDLE; depthMemory_ = VK_NULL_HANDLE;
+
+    for (auto fb : framebuffers_) vkDestroyFramebuffer(dev, fb, nullptr);
+    for (auto view : imageViews_) vkDestroyImageView(dev, view, nullptr);
+    framebuffers_.clear();
+    imageViews_.clear();
+
+    if (swapchain_) vkDestroySwapchainKHR(dev, swapchain_, nullptr);
+    swapchain_ = VK_NULL_HANDLE;
+}
+
+void Swapchain::createSwapchain() {
+    VkPhysicalDevice gpu = device_.physicalDevice();
+    VkSurfaceKHR surface = device_.surface();
+
     VkSurfaceCapabilitiesKHR caps{};
-    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, &caps);
+    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(gpu, surface, &caps);
 
     uint32_t fmtCount = 0;
-    vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &fmtCount, nullptr);
+    vkGetPhysicalDeviceSurfaceFormatsKHR(gpu, surface, &fmtCount, nullptr);
     std::vector<VkSurfaceFormatKHR> formats(fmtCount);
-    vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &fmtCount, formats.data());
+    vkGetPhysicalDeviceSurfaceFormatsKHR(gpu, surface, &fmtCount, formats.data());
 
     VkSurfaceFormatKHR chosen = formats[0];
     for (const auto& f : formats)
@@ -23,17 +72,17 @@ void Graphics::createSwapchain() {
             f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { chosen = f; break; }
 
     uint32_t pmCount = 0;
-    vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, &pmCount, nullptr);
+    vkGetPhysicalDeviceSurfacePresentModesKHR(gpu, surface, &pmCount, nullptr);
     std::vector<VkPresentModeKHR> modes(pmCount);
-    vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, &pmCount, modes.data());
+    vkGetPhysicalDeviceSurfacePresentModesKHR(gpu, surface, &pmCount, modes.data());
     VkPresentModeKHR present = VK_PRESENT_MODE_FIFO_KHR;
     for (auto m : modes)
         if (m == VK_PRESENT_MODE_MAILBOX_KHR) { present = m; break; }
 
     VkExtent2D extent = caps.currentExtent;
     if (caps.currentExtent.width == std::numeric_limits<uint32_t>::max()) {
-        int w, h;
-        glfwGetFramebufferSize(window, &w, &h);
+        int w = 0, h = 0;
+        glfwGetFramebufferSize(window_, &w, &h);
         extent.width  = std::clamp(static_cast<uint32_t>(w), caps.minImageExtent.width,  caps.maxImageExtent.width);
         extent.height = std::clamp(static_cast<uint32_t>(h), caps.minImageExtent.height, caps.maxImageExtent.height);
     }
@@ -56,8 +105,8 @@ void Graphics::createSwapchain() {
     ci.presentMode      = present;
     ci.clipped          = VK_TRUE;
 
-    uint32_t families[] = {graphicsFamily, presentFamily};
-    if (graphicsFamily != presentFamily) {
+    uint32_t families[] = {device_.graphicsFamily(), device_.presentFamily()};
+    if (families[0] != families[1]) {
         ci.imageSharingMode      = VK_SHARING_MODE_CONCURRENT;
         ci.queueFamilyIndexCount = 2;
         ci.pQueueFamilyIndices   = families;
@@ -65,26 +114,26 @@ void Graphics::createSwapchain() {
         ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     }
 
-    check(vkCreateSwapchainKHR(device, &ci, nullptr, &swapchain), "vkCreateSwapchainKHR");
+    check(vkCreateSwapchainKHR(device_.handle(), &ci, nullptr, &swapchain_), "vkCreateSwapchainKHR");
 
-    vkGetSwapchainImagesKHR(device, swapchain, &imageCount, nullptr);
-    swapImages.resize(imageCount);
-    vkGetSwapchainImagesKHR(device, swapchain, &imageCount, swapImages.data());
-    swapFormat = chosen.format;
-    swapExtent = extent;
+    vkGetSwapchainImagesKHR(device_.handle(), swapchain_, &imageCount, nullptr);
+    images_.resize(imageCount);
+    vkGetSwapchainImagesKHR(device_.handle(), swapchain_, &imageCount, images_.data());
+    format_ = chosen.format;
+    extent_ = extent;
 }
 
-void Graphics::createImageViews() {
-    swapImageViews.resize(swapImages.size());
-    for (size_t i = 0; i < swapImages.size(); ++i)
-        swapImageViews[i] = createImageView(swapImages[i], swapFormat, VK_IMAGE_ASPECT_COLOR_BIT);
+void Swapchain::createImageViews() {
+    imageViews_.resize(images_.size());
+    for (size_t i = 0; i < images_.size(); ++i)
+        imageViews_[i] = device_.createImageView(images_[i], format_, VK_IMAGE_ASPECT_COLOR_BIT);
 }
 
-void Graphics::createRenderPass() {
-    depthFormat = findDepthFormat();
+void Swapchain::createRenderPass() {
+    depthFormat_ = device_.findDepthFormat();
 
     VkAttachmentDescription color{};
-    color.format         = swapFormat;
+    color.format         = format_;
     color.samples        = VK_SAMPLE_COUNT_1_BIT;
     color.loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
     color.storeOp        = VK_ATTACHMENT_STORE_OP_STORE;
@@ -94,7 +143,7 @@ void Graphics::createRenderPass() {
     color.finalLayout    = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 
     VkAttachmentDescription depth{};
-    depth.format         = depthFormat;
+    depth.format         = depthFormat_;
     depth.samples        = VK_SAMPLE_COUNT_1_BIT;
     depth.loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
     depth.storeOp        = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -133,55 +182,29 @@ void Graphics::createRenderPass() {
     ci.dependencyCount = 1;
     ci.pDependencies   = &dep;
 
-    check(vkCreateRenderPass(device, &ci, nullptr, &renderPass), "vkCreateRenderPass");
+    check(vkCreateRenderPass(device_.handle(), &ci, nullptr, &renderPass_), "vkCreateRenderPass");
 }
 
-void Graphics::createDepthResources() {
-    createImage(swapExtent.width, swapExtent.height, depthFormat, VK_IMAGE_TILING_OPTIMAL,
-                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, depthImage, depthMemory);
-    depthView = createImageView(depthImage, depthFormat, VK_IMAGE_ASPECT_DEPTH_BIT);
+void Swapchain::createDepthResources() {
+    device_.createImage(extent_.width, extent_.height, depthFormat_, VK_IMAGE_TILING_OPTIMAL,
+                        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, depthImage_, depthMemory_);
+    depthView_ = device_.createImageView(depthImage_, depthFormat_, VK_IMAGE_ASPECT_DEPTH_BIT);
 }
 
-void Graphics::createFramebuffers() {
-    framebuffers.resize(swapImageViews.size());
-    for (size_t i = 0; i < swapImageViews.size(); ++i) {
-        std::array<VkImageView, 2> attachments = {swapImageViews[i], depthView};
+void Swapchain::createFramebuffers() {
+    framebuffers_.resize(imageViews_.size());
+    for (size_t i = 0; i < imageViews_.size(); ++i) {
+        std::array<VkImageView, 2> attachments = {imageViews_[i], depthView_};
         VkFramebufferCreateInfo ci{};
         ci.sType           = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-        ci.renderPass      = renderPass;
+        ci.renderPass      = renderPass_;
         ci.attachmentCount = static_cast<uint32_t>(attachments.size());
         ci.pAttachments    = attachments.data();
-        ci.width           = swapExtent.width;
-        ci.height          = swapExtent.height;
+        ci.width           = extent_.width;
+        ci.height          = extent_.height;
         ci.layers          = 1;
-        check(vkCreateFramebuffer(device, &ci, nullptr, &framebuffers[i]), "vkCreateFramebuffer");
+        check(vkCreateFramebuffer(device_.handle(), &ci, nullptr, &framebuffers_[i]),
+              "vkCreateFramebuffer");
     }
-}
-
-void Graphics::recreateSwapchain() {
-    int w = 0, h = 0;
-    glfwGetFramebufferSize(window, &w, &h);
-    while (w == 0 || h == 0) { // minimized
-        glfwGetFramebufferSize(window, &w, &h);
-        glfwWaitEvents();
-    }
-    vkDeviceWaitIdle(device);
-
-    cleanupSwapchain();
-
-    createSwapchain();
-    createImageViews();
-    createDepthResources();
-    createFramebuffers();
-}
-
-void Graphics::cleanupSwapchain() {
-    vkDestroyImageView(device, depthView, nullptr);
-    vkDestroyImage(device, depthImage, nullptr);
-    vkFreeMemory(device, depthMemory, nullptr);
-
-    for (auto fb : framebuffers) vkDestroyFramebuffer(device, fb, nullptr);
-    for (auto view : swapImageViews) vkDestroyImageView(device, view, nullptr);
-    vkDestroySwapchainKHR(device, swapchain, nullptr);
 }

@@ -1,10 +1,14 @@
 #pragma once
+// -----------------------------------------------------------------------------
+// Vertex / Mesh data contracts. Pure data: geometry is built by the object that
+// owns the shape (Scene/Objects) and uploaded by Rendering/RenderContext.
+// -----------------------------------------------------------------------------
 #include "Math.hpp"
-#include <vulkan/vulkan.h>
-#include <vector>
+
 #include <array>
 #include <cstdint>
-#include <string>
+#include <vector>
+#include <vulkan/vulkan.h>
 
 // A single vertex: position, per-vertex color and texture coordinate.
 struct Vertex {
@@ -29,6 +33,7 @@ struct Vertex {
     }
 };
 
+// CPU-side geometry produced by a builder or a loader.
 struct MeshData {
     std::vector<Vertex>   vertices;
     std::vector<uint32_t> indices;
@@ -43,10 +48,3 @@ struct Mesh {
     VkDeviceMemory indexMemory  = VK_NULL_HANDLE;
     uint32_t       indexCount   = 0;
 };
-
-namespace geometry {
-    MeshData createCube();                                        // unit cube centered at origin (-0.5 .. 0.5)
-    MeshData createPlane(float size);                             // XZ plane at y = 0, centered
-    MeshData createSphere(uint32_t segments = 32, uint32_t rings = 16); // unit sphere, radius 0.5
-    MeshData loadOBJ(const std::string& path);                   // Wavefront .obj (positions + uv)
-}

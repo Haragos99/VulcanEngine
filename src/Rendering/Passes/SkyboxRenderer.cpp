@@ -1,82 +1,40 @@
-#include "Graphics.hpp"
+#include "SkyboxRenderer.hpp"
+#include "Cube.hpp"
 #include "VulkanUtils.hpp"
 
 #include <array>
-#include <vector>
 
 using namespace vkutil;
 
-void Graphics::createDescriptorSetLayout() {
-    // set 0: camera UBO, visible to the vertex shader.
-    VkDescriptorSetLayoutBinding uboBinding{};
-    uboBinding.binding         = 0;
-    uboBinding.descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    uboBinding.descriptorCount = 1;
-    uboBinding.stageFlags      = VK_SHADER_STAGE_VERTEX_BIT;
-
-    VkDescriptorSetLayoutCreateInfo ci0{};
-    ci0.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    ci0.bindingCount = 1;
-    ci0.pBindings    = &uboBinding;
-    check(vkCreateDescriptorSetLayout(device, &ci0, nullptr, &descriptorSetLayout),
-          "vkCreateDescriptorSetLayout(camera)");
-
-    // set 1: per-object combined image sampler, visible to the fragment shader.
-    // The descriptor set itself is owned by each Texture (scene objects).
-    VkDescriptorSetLayoutBinding samplerBinding{};
-    samplerBinding.binding         = 0;
-    samplerBinding.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    samplerBinding.descriptorCount = 1;
-    samplerBinding.stageFlags      = VK_SHADER_STAGE_FRAGMENT_BIT;
-
-    VkDescriptorSetLayoutCreateInfo ci1{};
-    ci1.sType        = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    ci1.bindingCount = 1;
-    ci1.pBindings    = &samplerBinding;
-    check(vkCreateDescriptorSetLayout(device, &ci1, nullptr, &textureSetLayout),
-          "vkCreateDescriptorSetLayout(texture)");
+SkyboxRenderer::SkyboxRenderer(const VulkanDevice& device, VkRenderPass renderPass,
+                               VkPipelineLayout pipelineLayout, RenderContext& context)
+    : device_(device), context_(context) {
+    mesh_ = context_.createMesh(Cube::buildGeometry());
+    createPipeline(renderPass, pipelineLayout);
 }
 
-void Graphics::createGraphicsPipeline() {
-    // The scene pipelines now live in the Shader class; Graphics only owns the
-    // shared pipeline layout (camera set 0 + texture set 1 + push constants).
-    VkPushConstantRange pushRange{};
-    pushRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    pushRange.offset     = 0;
-    pushRange.size       = sizeof(PushConstants);
-
-    std::array<VkDescriptorSetLayout, 2> setLayouts = {descriptorSetLayout, textureSetLayout};
-    VkPipelineLayoutCreateInfo layoutInfo{};
-    layoutInfo.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layoutInfo.setLayoutCount         = static_cast<uint32_t>(setLayouts.size());
-    layoutInfo.pSetLayouts            = setLayouts.data();
-    layoutInfo.pushConstantRangeCount = 1;
-    layoutInfo.pPushConstantRanges    = &pushRange;
-    check(vkCreatePipelineLayout(device, &layoutInfo, nullptr, &pipelineLayout),
-          "vkCreatePipelineLayout");
-
-    createSkyboxPipeline();
+SkyboxRenderer::~SkyboxRenderer() {
+    context_.destroyMesh(mesh_);
+    if (pipeline_) vkDestroyPipeline(device_.handle(), pipeline_, nullptr);
 }
 
-void Graphics::createSkyboxPipeline() {
-    auto vertCode = readFile("skybox.vert.spv");
-    auto fragCode = readFile("skybox.frag.spv");
-    VkShaderModule vert = createShaderModule(vertCode);
-    VkShaderModule frag = createShaderModule(fragCode);
+void SkyboxRenderer::createPipeline(VkRenderPass renderPass, VkPipelineLayout pipelineLayout) {
+    VkShaderModule vert = device_.createShaderModule(readFile("skybox.vert.spv"));
+    VkShaderModule frag = device_.createShaderModule(readFile("skybox.frag.spv"));
 
-    VkPipelineShaderStageCreateInfo vertStage{};
-    vertStage.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    vertStage.stage  = VK_SHADER_STAGE_VERTEX_BIT;
-    vertStage.module = vert;
-    vertStage.pName  = "main";
+    VkPipelineShaderStageCreateInfo vs{};
+    vs.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    vs.stage  = VK_SHADER_STAGE_VERTEX_BIT;
+    vs.module = vert;
+    vs.pName  = "main";
 
-    VkPipelineShaderStageCreateInfo fragStage{};
-    fragStage.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    fragStage.stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
-    fragStage.module = frag;
-    fragStage.pName  = "main";
+    VkPipelineShaderStageCreateInfo fs{};
+    fs.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    fs.stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
+    fs.module = frag;
+    fs.pName  = "main";
 
-    VkPipelineShaderStageCreateInfo stages[] = {vertStage, fragStage};
+    VkPipelineShaderStageCreateInfo stages[] = {vs, fs};
 
     auto binding = Vertex::bindingDescription();
     auto attrs   = Vertex::attributeDescriptions();
@@ -99,7 +57,7 @@ void Graphics::createSkyboxPipeline() {
     VkPipelineRasterizationStateCreateInfo raster{};
     raster.sType       = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     raster.polygonMode = VK_POLYGON_MODE_FILL;
-    raster.cullMode    = VK_CULL_MODE_NONE; // view is inside the cube
+    raster.cullMode    = VK_CULL_MODE_NONE; // the view sits inside the cube
     raster.frontFace   = VK_FRONT_FACE_COUNTER_CLOCKWISE;
     raster.lineWidth   = 1.0f;
 
@@ -146,9 +104,20 @@ void Graphics::createSkyboxPipeline() {
     pipeInfo.renderPass          = renderPass;
     pipeInfo.subpass             = 0;
 
-    check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &pipeInfo, nullptr, &skyboxPipeline),
+    check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &pipeInfo, nullptr,
+                                    &pipeline_),
           "vkCreateGraphicsPipelines(skybox)");
 
-    vkDestroyShaderModule(device, frag, nullptr);
-    vkDestroyShaderModule(device, vert, nullptr);
+    vkDestroyShaderModule(device_.handle(), frag, nullptr);
+    vkDestroyShaderModule(device_.handle(), vert, nullptr);
+}
+
+void SkyboxRenderer::record(VkCommandBuffer cmd) const {
+    if (!enabled_ || mesh_.indexCount == 0)
+        return;
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+    VkDeviceSize offset = 0;
+    vkCmdBindVertexBuffers(cmd, 0, 1, &mesh_.vertexBuffer, &offset);
+    vkCmdBindIndexBuffer(cmd, mesh_.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
+    vkCmdDrawIndexed(cmd, mesh_.indexCount, 1, 0, 0, 0);
 }

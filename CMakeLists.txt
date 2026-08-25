@@ -29,18 +29,39 @@ add_executable(VulcanEngine
     src/Core/main.cpp
     src/Core/Engine.cpp
     src/Core/WindowApp.cpp
-    src/Rendering/Graphics.cpp
-    src/Rendering/GraphicsDevice.cpp
-    src/Rendering/GraphicsSwapchain.cpp
-    src/Rendering/GraphicsPipeline.cpp
-    src/Rendering/GraphicsResources.cpp
-    src/Rendering/GraphicsRaytracer.cpp
-    src/Rendering/Texture.cpp
-    src/Rendering/Shader.cpp
-    src/Rendering/RenderContext.cpp
-    src/Rendering/Geometry.cpp
-    src/Scene/SceneObject.cpp
+    src/Core/CameraController.cpp
+
+    src/Rendering/Core/VulkanDevice.cpp
+    src/Rendering/Core/Swapchain.cpp
+
+    src/Rendering/Resources/TextureDescriptorPool.cpp
+    src/Rendering/Resources/CameraUniformBuffer.cpp
+    src/Rendering/Resources/ScenePipelineLayout.cpp
+    src/Rendering/Resources/FrameResources.cpp
+    src/Rendering/Resources/ShaderLibrary.cpp
+    src/Rendering/Resources/RenderContext.cpp
+    src/Rendering/Resources/Texture.cpp
+    src/Rendering/Resources/Shader.cpp
+
+    src/Rendering/Passes/SkyboxRenderer.cpp
+    src/Rendering/Passes/SceneObjectRenderer.cpp
+    src/Rendering/Passes/RaytraceRenderer.cpp
+
+    src/Rendering/Renderer.cpp
+
+    src/Scene/Scene.cpp
+    src/Scene/Objects/SceneObject.cpp
+    src/Scene/Objects/Cube.cpp
+    src/Scene/Objects/Sphere.cpp
+    src/Scene/Objects/Plane.cpp
+    src/Scene/Objects/MeshModel.cpp
+    src/Scene/Loaders/ObjLoader.cpp
+    src/Scene/Factory/SceneObjectFactory.cpp
+    src/Scene/Factory/DefaultSceneBuilder.cpp
+    src/Scene/Factory/ModelImporter.cpp
+
     src/UI/UIPanel.cpp
+
     ${IMGUI_SOURCES}
 )
 
@@ -48,7 +69,13 @@ target_include_directories(VulcanEngine PRIVATE
     src
     src/Core
     src/Rendering
+    src/Rendering/Core
+    src/Rendering/Resources
+    src/Rendering/Passes
     src/Scene
+    src/Scene/Objects
+    src/Scene/Loaders
+    src/Scene/Factory
     src/UI
     ${IMGUI_DIR}
     ${IMGUI_DIR}/backends
@@ -71,6 +98,8 @@ endif()
 set(SHADER_SOURCES
     ${CMAKE_SOURCE_DIR}/shaders/shader.vert
     ${CMAKE_SOURCE_DIR}/shaders/shader.frag
+    ${CMAKE_SOURCE_DIR}/shaders/mesh.vert
+    ${CMAKE_SOURCE_DIR}/shaders/mesh.frag
     ${CMAKE_SOURCE_DIR}/shaders/skybox.vert
     ${CMAKE_SOURCE_DIR}/shaders/skybox.frag
     ${CMAKE_SOURCE_DIR}/shaders/rt.vert

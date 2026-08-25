@@ -1,5 +1,6 @@
 #include "UIPanel.hpp"
-#include "Graphics.hpp"
+#include "IRenderBackend.hpp"
+#include "SceneObject.hpp"
 
 #include "imgui.h"
 #include "backends/imgui_impl_glfw.h"
@@ -17,26 +18,11 @@ UIPanel::~UIPanel() {
     Shutdown();
 }
 
-void UIPanel::Init(GLFWwindow* win, Graphics& graphics) {
+void UIPanel::Init(GLFWwindow* win, const IRenderBackend& backend) {
     if (initialized)
         return;
 
     window = win;
-    device = graphics.logicalDevice();
-
-    // ImGui needs its own descriptor pool (combined image samplers for textures).
-    VkDescriptorPoolSize poolSize{};
-    poolSize.type            = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSize.descriptorCount = 64;
-
-    VkDescriptorPoolCreateInfo poolInfo{};
-    poolInfo.sType         = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    poolInfo.flags         = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-    poolInfo.maxSets       = 64;
-    poolInfo.poolSizeCount = 1;
-    poolInfo.pPoolSizes    = &poolSize;
-    if (vkCreateDescriptorPool(device, &poolInfo, nullptr, &descriptorPool) != VK_SUCCESS)
-        throw std::runtime_error("Failed to create ImGui descriptor pool");
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -47,18 +33,21 @@ void UIPanel::Init(GLFWwindow* win, Graphics& graphics) {
     ImGui_ImplGlfw_InitForVulkan(window, true);
 
     ImGui_ImplVulkan_InitInfo init{};
-    init.ApiVersion               = VK_API_VERSION_1_2;
-    init.Instance                 = graphics.instance();
-    init.PhysicalDevice           = graphics.physicalGpu();
-    init.Device                   = device;
-    init.QueueFamily              = graphics.graphicsFamilyIndex();
-    init.Queue                    = graphics.graphicsQueueHandle();
-    init.DescriptorPool           = descriptorPool;
-    init.MinImageCount            = 2;
-    init.ImageCount               = graphics.swapImageCount();
-    init.PipelineInfoMain.RenderPass   = graphics.renderPassHandle();
-    init.PipelineInfoMain.Subpass      = 0;
-    init.PipelineInfoMain.MSAASamples  = VK_SAMPLE_COUNT_1_BIT;
+    init.ApiVersion                   = VK_API_VERSION_1_2;
+    init.Instance                     = backend.instance();
+    init.PhysicalDevice               = backend.physicalDevice();
+    init.Device                       = backend.device();
+    init.QueueFamily                  = backend.graphicsQueueFamily();
+    init.Queue                        = backend.graphicsQueue();
+    // The backend allocates separate SAMPLED_IMAGE and SAMPLER sets, so let it
+    // size its own pool rather than guessing the types here.
+    init.DescriptorPool               = VK_NULL_HANDLE;
+    init.DescriptorPoolSize           = kDescriptorPoolSize;
+    init.MinImageCount                = 2;
+    init.ImageCount                   = backend.swapImageCount();
+    init.PipelineInfoMain.RenderPass  = backend.renderPass();
+    init.PipelineInfoMain.Subpass     = 0;
+    init.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
     if (!ImGui_ImplVulkan_Init(&init))
         throw std::runtime_error("Failed to initialize ImGui Vulkan backend");
 
@@ -71,10 +60,6 @@ void UIPanel::Shutdown() {
     ImGui_ImplVulkan_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
-    if (descriptorPool != VK_NULL_HANDLE) {
-        vkDestroyDescriptorPool(device, descriptorPool, nullptr);
-        descriptorPool = VK_NULL_HANDLE;
-    }
     initialized = false;
 }
 
@@ -129,7 +114,8 @@ void UIPanel::DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sce
 
     ImGui::Spacing();
     ImGui::Text("Scene objects");
-    if (ImGui::BeginChild("SceneObjectList", ImVec2(0.0f, 140.0f), true)) {
+    // EndChild() must be called even when BeginChild() returns false.
+    if (ImGui::BeginChild("SceneObjectList", ImVec2(0.0f, 140.0f), ImGuiChildFlags_Borders)) {
         if (sceneObjects.empty()) {
             ImGui::TextDisabled("No scene objects yet");
         } else {
@@ -140,8 +126,8 @@ void UIPanel::DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sce
                     selectedSceneObjectIndex = static_cast<int>(i);
             }
         }
-        ImGui::EndChild();
     }
+    ImGui::EndChild();
 
     if (HasSelection() && selectedSceneObjectIndex < static_cast<int>(sceneObjects.size())) {
         ImGui::Text("Selected: %s", sceneObjects[selectedSceneObjectIndex]->name.c_str());

@@ -1,114 +1,108 @@
 #include "Engine.hpp"
 
-#include <chrono>
+#include "DefaultSceneBuilder.hpp"
+
 #include <iostream>
 
 Engine::Engine(uint32_t width, uint32_t height) {
-    windowApp = std::make_unique<WindowApp>(width, height, "Vulcan 3D Engine");
-    graphics  = std::make_unique<Graphics>(windowApp->handle(), width, height);
+    window_   = std::make_unique<WindowApp>(width, height, "Vulcan 3D Engine");
+    renderer_ = std::make_unique<Renderer>(window_->handle());
 
-    ui.Init(windowApp->handle(), *graphics);
-    ui.SetImportModelCallback([this](const std::string& path) { importModel(path); });
+    factory_  = std::make_unique<SceneObjectFactory>(renderer_->context());
+    importer_ = std::make_unique<ModelImporter>(*factory_, objLoader_);
+
+    DefaultSceneBuilder(*factory_).build(scene_);
+
+    ui_.Init(window_->handle(), *renderer_);
+    ui_.SetImportModelCallback([this](const std::string& path) { importModel(path); });
 
     // Draw the ImGui panel on top of the scene, inside the render pass.
-    graphics->uiRenderCallback = [this](VkCommandBuffer cmd) { ui.Render(cmd); };
+    renderer_->setUiCallback([this](VkCommandBuffer cmd) { ui_.Render(cmd); });
 }
 
 Engine::~Engine() {
-    if (graphics) graphics->waitIdle();
-    ui.Shutdown();
-    graphics.reset();  // destroy Vulkan (incl. surface) before the window
-    windowApp.reset();
+    if (renderer_) renderer_->waitIdle();
+    ui_.Shutdown();
+    scene_.clear();   // release GPU resources while the renderer is still alive
+    importer_.reset();
+    factory_.reset();
+    renderer_.reset(); // destroy Vulkan (incl. the surface) before the window
+    window_.reset();
 }
 
 int Engine::run() {
-    while (!windowApp->shouldClose()) {
-        windowApp->pollEvents();
-        if (windowApp->consumeResized())
-            graphics->onResize();
+    while (!window_->shouldClose()) {
+        window_->pollEvents();
+        if (window_->consumeResized())
+            renderer_->onResize();
 
-        const float dt = calculateDeltaTime();
+        const float dt = timer_.tick();
 
         // Build the UI first so its draw data exists when the frame is recorded,
         // and so ImGui can report whether it wants the mouse/keyboard this frame.
-        renderUI();
+        buildUI();
 
-        processInput(dt);
+        handleWindowInput(dt);
+        cameraController_.update(camera_, *window_, dt,
+                                 ui_.WantCaptureMouse(), ui_.WantCaptureKeyboard());
+        handlePicking();
 
-        // Double-click in the viewport selects the object under the cursor.
-        double cx = 0.0, cy = 0.0;
-        if (windowApp->consumeDoubleClick(cx, cy) && !ui.WantCaptureMouse()) {
-            const Ray ray = graphics->camera().screenPointToRay(
-                static_cast<float>(cx), static_cast<float>(cy),
-                static_cast<float>(windowApp->width()), static_cast<float>(windowApp->height()));
-            ui.SetSelectedIndex(graphics->pickObject(ray));
-        }
-        graphics->setSelectedIndex(ui.GetSelectedIndex());
+        const float* c = ui_.GetClearColor();
+        renderer_->setClearColor(c[0], c[1], c[2]);
 
-        const float* c = ui.GetClearColor();
-        graphics->setClearColor(c[0], c[1], c[2]);
-
-        graphics->update(dt);
-        graphics->drawFrame();
+        renderer_->drawFrame(makeFrameView(), scene_, renderMode_);
     }
-    graphics->waitIdle();
+    renderer_->waitIdle();
     return 0;
 }
 
-void Engine::renderUI() {
-    ui.BeginFrame();
-    ui.DrawTestPanel(graphics->sceneObjects());
-    if (ui.RequestedRenderModeChange())
-        graphics->cycleRenderMode();
+void Engine::buildUI() {
+    ui_.BeginFrame();
+    ui_.DrawTestPanel(scene_.objects());
+    if (ui_.RequestedRenderModeChange())
+        cycleRenderMode();
 }
 
-void Engine::processInput(float deltaTime) {
-    WindowApp& w   = *windowApp;
-    Camera&    cam = graphics->camera();
-
-    if (w.isKeyDown(GLFW_KEY_ESCAPE))
-        w.requestClose();
+void Engine::handleWindowInput(float /*deltaTime*/) {
+    if (window_->isKeyDown(GLFW_KEY_ESCAPE))
+        window_->requestClose();
 
     // Cycle render mode once per 'R' press.
-    const bool rDown = w.isKeyDown(GLFW_KEY_R);
-    if (rDown && !rKeyLatch)
-        graphics->cycleRenderMode();
-    rKeyLatch = rDown;
-
-    // Always consume mouse deltas so orbiting never jumps after a pause.
-    double dx = 0.0, dy = 0.0;
-    w.consumeMouseDelta(dx, dy);
-    const double scroll = w.consumeScroll();
-
-    if (!ui.WantCaptureMouse()) {
-        if (w.isMouseButtonDown(GLFW_MOUSE_BUTTON_LEFT))
-            cam.rotate(static_cast<float>(dx), -static_cast<float>(dy));
-        if (scroll != 0.0)
-            cam.zoom(static_cast<float>(scroll));
-    }
-
-    if (!ui.WantCaptureKeyboard()) {
-        vmath::vec3 dir(0.0f);
-        if (w.isKeyDown(GLFW_KEY_W)) dir.z += 1.0f;
-        if (w.isKeyDown(GLFW_KEY_S)) dir.z -= 1.0f;
-        if (w.isKeyDown(GLFW_KEY_D)) dir.x += 1.0f;
-        if (w.isKeyDown(GLFW_KEY_A)) dir.x -= 1.0f;
-        if (w.isKeyDown(GLFW_KEY_E)) dir.y += 1.0f;
-        if (w.isKeyDown(GLFW_KEY_Q)) dir.y -= 1.0f;
-        if (dir.x != 0.0f || dir.y != 0.0f || dir.z != 0.0f)
-            cam.move(dir, deltaTime);
-    }
+    const bool rDown = window_->isKeyDown(GLFW_KEY_R);
+    if (rDown && !rKeyLatch_)
+        cycleRenderMode();
+    rKeyLatch_ = rDown;
 }
 
-float Engine::calculateDeltaTime() {
-    static auto previous = std::chrono::high_resolution_clock::now();
-    auto now = std::chrono::high_resolution_clock::now();
-    std::chrono::duration<float> elapsed = now - previous;
-    previous = now;
-    return elapsed.count();
+void Engine::handlePicking() {
+    // Double-click in the viewport selects the object under the cursor.
+    double cx = 0.0, cy = 0.0;
+    if (window_->consumeDoubleClick(cx, cy) && !ui_.WantCaptureMouse()) {
+        const Ray ray = camera_.screenPointToRay(
+            static_cast<float>(cx), static_cast<float>(cy),
+            static_cast<float>(window_->width()), static_cast<float>(window_->height()));
+        ui_.SetSelectedIndex(scene_.pick(ray));
+    }
+    scene_.setSelectedIndex(ui_.GetSelectedIndex());
+}
+
+FrameView Engine::makeFrameView() const {
+    FrameView view{};
+    view.view           = camera_.view();
+    view.proj           = vmath::perspective(vmath::radians(camera_.fovDegrees),
+                                             renderer_->aspectRatio(), 0.1f, 100.0f);
+    view.cameraPosition = camera_.position();
+    return view;
+}
+
+void Engine::cycleRenderMode() {
+    renderMode_ = static_cast<RenderMode>(
+        (static_cast<int>(renderMode_) + 1) % kRenderModeCount);
 }
 
 void Engine::importModel(const std::string& path) {
     std::cout << "[Import] requested model: " << path << std::endl;
-    graphics->importModel(path);
+    // Uploads use single-time command submissions, so drain in-flight work first.
+    renderer_->waitIdle();
+    importer_->import(path, scene_);
 }

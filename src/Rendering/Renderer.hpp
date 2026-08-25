@@ -1,0 +1,79 @@
+#pragma once
+// -----------------------------------------------------------------------------
+// Renderer: composes the rendering subsystems and drives one frame - acquire,
+// record, submit, present. It delegates every specialised job (device,
+// swapchain, descriptors, sky, scene draws, raytracing) to a dedicated class
+// and therefore contains no Vulkan setup code of its own.
+// -----------------------------------------------------------------------------
+#include "CameraUniformBuffer.hpp"
+#include "FrameResources.hpp"
+#include "IRenderBackend.hpp"
+#include "RaytraceRenderer.hpp"
+#include "RenderContext.hpp"
+#include "RenderTypes.hpp"
+#include "SceneObjectRenderer.hpp"
+#include "ScenePipelineLayout.hpp"
+#include "SkyboxRenderer.hpp"
+#include "Swapchain.hpp"
+#include "TextureDescriptorPool.hpp"
+#include "VulkanDevice.hpp"
+
+#include <functional>
+#include <memory>
+
+class Scene;
+
+class Renderer : public IRenderBackend {
+public:
+    explicit Renderer(GLFWwindow* window);
+    ~Renderer() override;
+
+    Renderer(const Renderer&)            = delete;
+    Renderer& operator=(const Renderer&) = delete;
+
+    // Resource factory the scene layer builds its objects with.
+    RenderContext& context() { return *context_; }
+
+    void drawFrame(const FrameView& view, const Scene& scene, RenderMode mode);
+
+    void onResize() { framebufferResized_ = true; }
+    void waitIdle() const { device_.waitIdle(); }
+
+    float aspectRatio() const { return swapchain_.aspectRatio(); }
+
+    void setClearColor(float r, float g, float b) { clearColor_ = {r, g, b, 1.0f}; }
+    void setSkyboxEnabled(bool on) { skybox_.setEnabled(on); }
+    bool skyboxEnabled() const { return skybox_.enabled(); }
+
+    // Invoked while the render pass is open so the UI draws on top of the scene.
+    void setUiCallback(std::function<void(VkCommandBuffer)> cb) { uiCallback_ = std::move(cb); }
+
+    // ---- IRenderBackend ----
+    VkInstance       instance()            const override { return device_.instance(); }
+    VkPhysicalDevice physicalDevice()      const override { return device_.physicalDevice(); }
+    VkDevice         device()              const override { return device_.handle(); }
+    VkQueue          graphicsQueue()       const override { return device_.graphicsQueue(); }
+    uint32_t         graphicsQueueFamily() const override { return device_.graphicsFamily(); }
+    VkRenderPass     renderPass()          const override { return swapchain_.renderPass(); }
+    uint32_t         swapImageCount()      const override { return swapchain_.imageCount(); }
+
+private:
+    void recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
+                             const Scene& scene, RenderMode mode);
+
+    VulkanDevice                   device_;
+    Swapchain                      swapchain_;
+    TextureDescriptorPool          texturePool_;
+    CameraUniformBuffer            cameraUniforms_;
+    ScenePipelineLayout            pipelineLayout_;
+    std::unique_ptr<RenderContext> context_;
+    SkyboxRenderer                 skybox_;
+    SceneObjectRenderer            sceneRenderer_;
+    RaytraceRenderer               raytracer_;
+    FrameResources                 frames_;
+
+    std::function<void(VkCommandBuffer)> uiCallback_;
+    vmath::vec4 clearColor_{0.05f, 0.06f, 0.1f, 1.0f};
+    uint32_t    currentFrame_       = 0;
+    bool        framebufferResized_ = false;
+};

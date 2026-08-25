@@ -1,21 +1,21 @@
 #pragma once
 // -----------------------------------------------------------------------------
-// UIPanel: Dear ImGui control panel (GLFW + Vulkan backends).
-// Mirrors the DirectXEngine UIPanel: FPS, buttons, render-mode cycling, OBJ
-// import, scene object list + selection, gizmo Move/Scale mode, clear color.
-// Owns nothing renderer-side except its own descriptor pool; borrows the
-// device/queue/render pass from Graphics.
+// UIPanel: Dear ImGui control panel (GLFW + Vulkan backends). It attaches to the
+// engine through IRenderBackend, so it knows nothing about the Renderer, the
+// Scene layout or the Vulkan setup code.
+// Owns nothing renderer-side except its own descriptor pool.
 // -----------------------------------------------------------------------------
-#include <vulkan/vulkan.h>
-#include <vector>
+#include <functional>
 #include <memory>
 #include <string>
-#include <functional>
+#include <vector>
+#include <vulkan/vulkan.h>
 
-#include "SceneObject.hpp" // SceneObject, GizmoMode
+#include "GizmoMode.hpp"
 
 struct GLFWwindow;
-class Graphics;
+class IRenderBackend;
+class SceneObject;
 
 class UIPanel {
 public:
@@ -24,7 +24,7 @@ public:
 
     using ImportModelCallback = std::function<void(const std::string&)>;
 
-    void Init(GLFWwindow* window, Graphics& graphics);
+    void Init(GLFWwindow* window, const IRenderBackend& backend);
     void Shutdown();
 
     // Call once per frame BEFORE any ImGui::* calls.
@@ -52,17 +52,18 @@ public:
 private:
     void OpenModelDialog();
 
-    bool             initialized    = false;
-    GLFWwindow*      window         = nullptr;
-    VkDevice         device         = VK_NULL_HANDLE;
-    VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
+    // Max simultaneous ImGui textures; the backend sizes its pool from this.
+    static constexpr uint32_t kDescriptorPoolSize = 64;
 
-    float       clearColor[4]           = {0.0f, 0.2f, 0.4f, 1.0f};
-    int         buttonClicks            = 0;
-    bool        showDemoWindow          = false;
+    bool        initialized = false;
+    GLFWwindow* window      = nullptr;
+
+    float       clearColor[4]             = {0.0f, 0.2f, 0.4f, 1.0f};
+    int         buttonClicks              = 0;
+    bool        showDemoWindow            = false;
     bool        renderModeChangeRequested = false;
     int         selectedSceneObjectIndex  = -1;
-    GizmoMode   gizmoMode               = GizmoMode::Move;
+    GizmoMode   gizmoMode                 = GizmoMode::Move;
     std::string selectedModelPath;
     ImportModelCallback importModelCallback;
 };

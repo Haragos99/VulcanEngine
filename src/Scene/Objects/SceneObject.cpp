@@ -1,13 +1,13 @@
 #include "SceneObject.hpp"
-#include "Graphics.hpp" // for PushConstants layout
-#include "Texture.hpp"
+#include "RenderTypes.hpp" // PushConstants
 #include "Shader.hpp"
+#include "Texture.hpp"
 
 #include <algorithm>
 #include <cmath>
 
 SceneObject::SceneObject(RenderContext& ctx) : ctx_(&ctx) {
-    // Adopt the shared default texture/shader; a subclass may replace them.
+    // Adopt the shared defaults; a subclass may replace them (e.g. MeshModel).
     texture = ctx.defaultTexture;
     shader  = ctx.defaultShader;
 }
@@ -17,11 +17,27 @@ SceneObject::~SceneObject() {
         ctx_->destroyMesh(mesh_);
 }
 
+void SceneObject::uploadMesh(const MeshData& data) {
+    if (ctx_)
+        mesh_ = ctx_->createMesh(data);
+}
+
 vmath::mat4 SceneObject::modelMatrix() const {
     return vmath::translate(position) * vmath::scale(scale);
 }
 
+void SceneObject::localBounds(vmath::vec3& mn, vmath::vec3& mx) const {
+    mn = vmath::vec3(-0.5f);
+    mx = vmath::vec3( 0.5f);
+}
+
+bool SceneObject::analyticSphere(vmath::vec4&) const {
+    return false;
+}
+
 void SceneObject::draw(VkCommandBuffer cmd, VkPipelineLayout layout, bool wireframe) const {
+    if (mesh_.indexCount == 0)
+        return;
     if (shader)
         shader->bind(cmd, wireframe);
     if (texture)
