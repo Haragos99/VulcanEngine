@@ -176,10 +176,15 @@ void UIPanel::OpenModelDialog() {
 #endif
 }
 
-void UIPanel::Render(VkCommandBuffer cmd) {
+void UIPanel::EndFrame() {
     if (!initialized)
         return;
     ImGui::Render();
+}
+
+void UIPanel::Render(VkCommandBuffer cmd) {
+    if (!initialized)
+        return;
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
 }
 

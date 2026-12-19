@@ -1,13 +1,28 @@
 #include "WindowApp.hpp"
 
 #include <cmath>
+#include <stdexcept>
+#include <string>
+
+namespace {
+std::runtime_error glfwFailure(const std::string& what) {
+    const char* reason = nullptr;
+    glfwGetError(&reason);
+    return std::runtime_error(what + ": " + (reason ? reason : "unknown GLFW error"));
+}
+} // namespace
 
 WindowApp::WindowApp(uint32_t width, uint32_t height, const char* title)
     : winWidth(width), winHeight(height) {
-    glfwInit();
+    if (!glfwInit()) throw glfwFailure("Failed to initialize GLFW");
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
     window = glfwCreateWindow(static_cast<int>(width), static_cast<int>(height),
                               title, nullptr, nullptr);
+    if (!window) {
+        const std::runtime_error error = glfwFailure("Failed to create the window");
+        glfwTerminate(); // the destructor does not run when the constructor throws
+        throw error;
+    }
     glfwSetWindowUserPointer(window, this);
     glfwSetFramebufferSizeCallback(window, framebufferResizeCallback);
     glfwSetMouseButtonCallback(window, mouseButtonCallback);

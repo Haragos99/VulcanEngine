@@ -59,6 +59,7 @@ int Engine::run() {
 void Engine::buildUI() {
     ui_.BeginFrame();
     ui_.DrawTestPanel(scene_.objects());
+    ui_.EndFrame(); // not in the render callback: drawFrame() skips it on resize
     if (ui_.RequestedRenderModeChange())
         cycleRenderMode();
 }

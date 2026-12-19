@@ -31,6 +31,9 @@ public:
     void BeginFrame();
     // Builds the control panel.
     void DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sceneObjects);
+    // Call once per frame AFTER all ImGui::* calls, even if the frame ends up not
+    // being drawn: ImGui requires every BeginFrame() to be closed.
+    void EndFrame();
     // Records ImGui draw data into the given command buffer (inside the pass).
     void Render(VkCommandBuffer cmd);
 
