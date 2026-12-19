@@ -1,5 +1,7 @@
 #include "SkyboxRenderer.hpp"
 #include "Cube.hpp"
+#include "DebugUtils.hpp"
+#include "VertexLayout.hpp"
 #include "VulkanUtils.hpp"
 
 #include <array>
@@ -9,7 +11,7 @@ using namespace vkutil;
 SkyboxRenderer::SkyboxRenderer(const VulkanDevice& device, VkRenderPass renderPass,
                                VkPipelineLayout pipelineLayout, RenderContext& context)
     : device_(device), context_(context) {
-    mesh_ = context_.createMesh(Cube::buildGeometry());
+    mesh_ = context_.createMesh(Cube::buildGeometry(), "Sky cube");
     createPipeline(renderPass, pipelineLayout);
 }
 
@@ -19,8 +21,8 @@ SkyboxRenderer::~SkyboxRenderer() {
 }
 
 void SkyboxRenderer::createPipeline(VkRenderPass renderPass, VkPipelineLayout pipelineLayout) {
-    VkShaderModule vert = device_.createShaderModule(readFile("skybox.vert.spv"));
-    VkShaderModule frag = device_.createShaderModule(readFile("skybox.frag.spv"));
+    VkShaderModule vert = device_.createShaderModule(readShader("skybox.vert.spv"));
+    VkShaderModule frag = device_.createShaderModule(readShader("skybox.frag.spv"));
 
     VkPipelineShaderStageCreateInfo vs{};
     vs.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -36,8 +38,8 @@ void SkyboxRenderer::createPipeline(VkRenderPass renderPass, VkPipelineLayout pi
 
     VkPipelineShaderStageCreateInfo stages[] = {vs, fs};
 
-    auto binding = Vertex::bindingDescription();
-    auto attrs   = Vertex::attributeDescriptions();
+    auto binding = VertexLayout::bindingDescription();
+    auto attrs   = VertexLayout::attributeDescriptions();
     VkPipelineVertexInputStateCreateInfo vertexInput{};
     vertexInput.sType                           = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     vertexInput.vertexBindingDescriptionCount   = 1;
@@ -107,6 +109,7 @@ void SkyboxRenderer::createPipeline(VkRenderPass renderPass, VkPipelineLayout pi
     check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &pipeInfo, nullptr,
                                     &pipeline_),
           "vkCreateGraphicsPipelines(skybox)");
+    vkdebug::setName(device_.handle(), pipeline_, "Sky pipeline");
 
     vkDestroyShaderModule(device_.handle(), frag, nullptr);
     vkDestroyShaderModule(device_.handle(), vert, nullptr);

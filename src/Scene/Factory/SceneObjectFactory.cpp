@@ -22,8 +22,5 @@ std::unique_ptr<SceneObject> SceneObjectFactory::createPlane(float size) const {
 
 std::unique_ptr<SceneObject> SceneObjectFactory::createModel(const MeshData& data,
                                                              const std::string& name) const {
-    auto model = std::make_unique<MeshModel>(ctx_, data);
-    if (!name.empty())
-        model->name = name;
-    return model;
+    return std::make_unique<MeshModel>(ctx_, data, name);
 }

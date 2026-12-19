@@ -1,5 +1,6 @@
 #include "Renderer.hpp"
 
+#include "DebugUtils.hpp"
 #include "Scene.hpp"
 #include "VulkanUtils.hpp"
 
@@ -23,6 +24,12 @@ Renderer::Renderer(GLFWwindow* window)
 
 Renderer::~Renderer() {
     device_.waitIdle();
+}
+
+void Renderer::recreateSwapchain() {
+    framebufferResized_ = false;
+    swapchain_.recreate(); // leaves the device idle
+    frames_.onSwapchainRecreated(swapchain_.imageCount());
 }
 
 void Renderer::recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
@@ -53,15 +60,22 @@ void Renderer::recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
     vkCmdSetScissor(cmd, 0, 1, &scissor);
 
     if (mode == RenderMode::Raytrace) {
+        const vkdebug::ScopedLabel label(cmd, "Raytrace");
         raytracer_.record(cmd, currentFrame_);
     } else {
         cameraUniforms_.bind(cmd, pipelineLayout_.handle(), currentFrame_);
-        skybox_.record(cmd);
+        {
+            const vkdebug::ScopedLabel label(cmd, "Sky");
+            skybox_.record(cmd);
+        }
+        const vkdebug::ScopedLabel label(cmd, "Scene objects");
         sceneRenderer_.record(cmd, scene, mode);
     }
 
-    if (uiCallback_)
+    if (uiCallback_) {
+        const vkdebug::ScopedLabel label(cmd, "UI");
         uiCallback_(cmd);
+    }
 
     vkCmdEndRenderPass(cmd);
     check(vkEndCommandBuffer(cmd), "vkEndCommandBuffer");
@@ -74,7 +88,7 @@ void Renderer::drawFrame(const FrameView& view, const Scene& scene, RenderMode m
     VkResult acquire = vkAcquireNextImageKHR(device_.handle(), swapchain_.handle(), UINT64_MAX,
                                              frames_.imageAvailable(currentFrame_),
                                              VK_NULL_HANDLE, &imageIndex);
-    if (acquire == VK_ERROR_OUT_OF_DATE_KHR) { swapchain_.recreate(); return; }
+    if (acquire == VK_ERROR_OUT_OF_DATE_KHR) { recreateSwapchain(); return; }
     if (acquire != VK_SUCCESS && acquire != VK_SUBOPTIMAL_KHR)
         throw std::runtime_error("vkAcquireNextImageKHR failed");
 
@@ -118,8 +132,7 @@ void Renderer::drawFrame(const FrameView& view, const Scene& scene, RenderMode m
 
     VkResult result = vkQueuePresentKHR(device_.presentQueue(), &present);
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || framebufferResized_) {
-        framebufferResized_ = false;
-        swapchain_.recreate();
+        recreateSwapchain();
     } else if (result != VK_SUCCESS) {
         throw std::runtime_error("vkQueuePresentKHR failed");
     }

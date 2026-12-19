@@ -58,6 +58,8 @@ public:
     uint32_t         swapImageCount()      const override { return swapchain_.imageCount(); }
 
 private:
+    // Rebuilds the swapchain and everything that depends on its image count.
+    void recreateSwapchain();
     void recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
                              const Scene& scene, RenderMode mode);
 

@@ -1,8 +1,10 @@
 #include "VulkanDevice.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
 #include <cstring>
 #include <iostream>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -29,6 +31,66 @@ VkDebugUtilsMessengerCreateInfoEXT makeDebugInfo() {
                      VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     ci.pfnUserCallback = debugCallback;
     return ci;
+}
+
+// Layer settings are an extension of the validation layer itself, not the driver.
+bool validationLayerSupports(const char* extension) {
+    uint32_t count = 0;
+    vkEnumerateInstanceExtensionProperties(kValidationLayers[0], &count, nullptr);
+    std::vector<VkExtensionProperties> available(count);
+    vkEnumerateInstanceExtensionProperties(kValidationLayers[0], &count, available.data());
+    for (const auto& e : available)
+        if (std::strcmp(extension, e.extensionName) == 0) return true;
+    return false;
+}
+
+constexpr uint32_t kVendorNvidia = 0x10DE; // PCI vendor ID
+
+// What the engine needs from a GPU, or nothing if the GPU cannot run it.
+struct QueueFamilies {
+    uint32_t graphics = 0;
+    uint32_t present  = 0;
+};
+
+std::optional<QueueFamilies> findQueueFamilies(VkPhysicalDevice gpu, VkSurfaceKHR surface) {
+    uint32_t count = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(count);
+    vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, families.data());
+
+    std::optional<uint32_t> graphics, present;
+    for (uint32_t i = 0; i < count; ++i) {
+        const bool canDraw = (families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0;
+        VkBool32 canPresent = VK_FALSE;
+        check(vkGetPhysicalDeviceSurfaceSupportKHR(gpu, i, surface, &canPresent),
+              "vkGetPhysicalDeviceSurfaceSupportKHR");
+
+        // One family for both keeps swap images exclusive to a single queue.
+        if (canDraw && canPresent) return QueueFamilies{i, i};
+        if (canDraw && !graphics)   graphics = i;
+        if (canPresent && !present) present  = i;
+    }
+    if (!graphics || !present) return std::nullopt;
+    return QueueFamilies{*graphics, *present};
+}
+
+bool supportsDeviceExtensions(VkPhysicalDevice gpu) {
+    uint32_t count = 0;
+    vkEnumerateDeviceExtensionProperties(gpu, nullptr, &count, nullptr);
+    std::vector<VkExtensionProperties> available(count);
+    vkEnumerateDeviceExtensionProperties(gpu, nullptr, &count, available.data());
+
+    std::set<std::string> missing(kDeviceExtensions.begin(), kDeviceExtensions.end());
+    for (const auto& e : available) missing.erase(e.extensionName);
+    return missing.empty();
+}
+
+// Higher wins: NVIDIA first, then any discrete GPU, then whatever is left.
+int scoreDevice(const VkPhysicalDeviceProperties& props) {
+    int score = 0;
+    if (props.vendorID == kVendorNvidia)                          score += 2;
+    if (props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) score += 1;
+    return score;
 }
 } // namespace
 
@@ -83,8 +145,16 @@ void VulkanDevice::createInstance() {
     uint32_t glfwCount = 0;
     const char** glfwExt = glfwGetRequiredInstanceExtensions(&glfwCount);
     std::vector<const char*> extensions(glfwExt, glfwExt + glfwCount);
-    if (kEnableValidation)
+    bool syncValidation = false;
+    if (kEnableValidation) {
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        syncValidation = validationLayerSupports(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
+        if (syncValidation)
+            extensions.push_back(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
+        else
+            std::cerr << "[Vulkan] Warning: the validation layer is too old for "
+                         "synchronization validation" << std::endl;
+    }
 
     VkInstanceCreateInfo ci{};
     ci.sType                   = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -92,14 +162,29 @@ void VulkanDevice::createInstance() {
     ci.enabledExtensionCount   = static_cast<uint32_t>(extensions.size());
     ci.ppEnabledExtensionNames = extensions.data();
 
+    // Off by default in the layer: reports missing or wrong barriers.
+    const VkBool32 enabled = VK_TRUE;
+    VkLayerSettingEXT syncSetting{};
+    syncSetting.pLayerName   = kValidationLayers[0];
+    syncSetting.pSettingName = "validate_sync";
+    syncSetting.type         = VK_LAYER_SETTING_TYPE_BOOL32_EXT;
+    syncSetting.valueCount   = 1;
+    syncSetting.pValues      = &enabled;
+    VkLayerSettingsCreateInfoEXT layerSettings{};
+    layerSettings.sType        = VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT;
+    layerSettings.settingCount = 1;
+    layerSettings.pSettings    = &syncSetting;
+
     VkDebugUtilsMessengerCreateInfoEXT dbg = makeDebugInfo();
     if (kEnableValidation) {
         ci.enabledLayerCount   = static_cast<uint32_t>(kValidationLayers.size());
         ci.ppEnabledLayerNames = kValidationLayers.data();
         ci.pNext               = &dbg;
+        if (syncValidation) dbg.pNext = &layerSettings;
     }
 
     check(vkCreateInstance(&ci, nullptr, &instance_), "vkCreateInstance");
+    if (kEnableValidation) vkdebug::init(instance_);
 }
 
 void VulkanDevice::setupDebugMessenger() {
@@ -120,36 +205,35 @@ void VulkanDevice::pickPhysicalDevice() {
     std::vector<VkPhysicalDevice> devices(count);
     vkEnumeratePhysicalDevices(instance_, &count, devices.data());
 
-    for (auto dev : devices) {
-        uint32_t qCount = 0;
-        vkGetPhysicalDeviceQueueFamilyProperties(dev, &qCount, nullptr);
-        std::vector<VkQueueFamilyProperties> families(qCount);
-        vkGetPhysicalDeviceQueueFamilyProperties(dev, &qCount, families.data());
+    // Enumeration order is up to the loader, so score every usable GPU instead
+    // of taking the first: this must not land on an integrated adapter.
+    VkPhysicalDeviceProperties chosen{};
+    int bestScore = -1;
+    for (VkPhysicalDevice gpu : devices) {
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(gpu, &props);
 
-        bool hasGraphics = false, hasPresent = false;
-        uint32_t g = 0, p = 0;
-        for (uint32_t i = 0; i < qCount; ++i) {
-            if (families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) { hasGraphics = true; g = i; }
-            VkBool32 present = VK_FALSE;
-            vkGetPhysicalDeviceSurfaceSupportKHR(dev, i, surface_, &present);
-            if (present) { hasPresent = true; p = i; }
-        }
-        if (!hasGraphics || !hasPresent) continue;
+        const auto families = findQueueFamilies(gpu, surface_);
+        const bool usable   = families && supportsDeviceExtensions(gpu);
+        std::cout << "[Vulkan] Found GPU: " << props.deviceName
+                  << (usable ? "" : " (unsuitable)") << std::endl;
+        if (!usable || scoreDevice(props) <= bestScore) continue;
 
-        uint32_t extCount = 0;
-        vkEnumerateDeviceExtensionProperties(dev, nullptr, &extCount, nullptr);
-        std::vector<VkExtensionProperties> exts(extCount);
-        vkEnumerateDeviceExtensionProperties(dev, nullptr, &extCount, exts.data());
-        std::set<std::string> required(kDeviceExtensions.begin(), kDeviceExtensions.end());
-        for (const auto& e : exts) required.erase(e.extensionName);
-        if (!required.empty()) continue;
-
-        physical_       = dev;
-        graphicsFamily_ = g;
-        presentFamily_  = p;
-        return;
+        bestScore       = scoreDevice(props);
+        chosen          = props;
+        physical_       = gpu;
+        graphicsFamily_ = families->graphics;
+        presentFamily_  = families->present;
     }
-    throw std::runtime_error("No suitable GPU found");
+    if (physical_ == VK_NULL_HANDLE) throw std::runtime_error("No suitable GPU found");
+
+    std::cout << "[Vulkan] Using GPU: " << chosen.deviceName << " (Vulkan "
+              << VK_API_VERSION_MAJOR(chosen.apiVersion) << '.'
+              << VK_API_VERSION_MINOR(chosen.apiVersion) << '.'
+              << VK_API_VERSION_PATCH(chosen.apiVersion) << ")" << std::endl;
+    if (chosen.vendorID != kVendorNvidia)
+        std::cerr << "[Vulkan] Warning: no usable NVIDIA GPU found, using the one above"
+                  << std::endl;
 }
 
 void VulkanDevice::createLogicalDevice() {
@@ -180,6 +264,9 @@ void VulkanDevice::createLogicalDevice() {
     check(vkCreateDevice(physical_, &ci, nullptr, &device_), "vkCreateDevice");
     vkGetDeviceQueue(device_, graphicsFamily_, 0, &graphicsQueue_);
     vkGetDeviceQueue(device_, presentFamily_, 0, &presentQueue_);
+    vkdebug::setName(device_, graphicsQueue_, "Graphics queue");
+    if (presentQueue_ != graphicsQueue_)
+        vkdebug::setName(device_, presentQueue_, "Present queue");
 }
 
 void VulkanDevice::createCommandPool() {
@@ -188,6 +275,7 @@ void VulkanDevice::createCommandPool() {
     ci.flags            = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     ci.queueFamilyIndex = graphicsFamily_;
     check(vkCreateCommandPool(device_, &ci, nullptr, &commandPool_), "vkCreateCommandPool");
+    vkdebug::setName(device_, commandPool_, "Graphics command pool");
 }
 
 // ============================================================================
@@ -216,7 +304,8 @@ VkFormat VulkanDevice::findDepthFormat() const {
 
 void VulkanDevice::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
                                 VkMemoryPropertyFlags props,
-                                VkBuffer& buffer, VkDeviceMemory& memory) const {
+                                VkBuffer& buffer, VkDeviceMemory& memory,
+                                const std::string& name) const {
     VkBufferCreateInfo bi{};
     bi.sType       = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     bi.size        = size;
@@ -232,12 +321,15 @@ void VulkanDevice::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
     ai.memoryTypeIndex = findMemoryType(req.memoryTypeBits, props);
     check(vkAllocateMemory(device_, &ai, nullptr, &memory), "vkAllocateMemory");
     vkBindBufferMemory(device_, buffer, memory, 0);
+    vkdebug::setName(device_, buffer, name);
+    vkdebug::setName(device_, memory, name + " memory");
 }
 
 void VulkanDevice::createImage(uint32_t width, uint32_t height, VkFormat format,
                                VkImageTiling tiling, VkImageUsageFlags usage,
                                VkMemoryPropertyFlags props,
-                               VkImage& image, VkDeviceMemory& memory) const {
+                               VkImage& image, VkDeviceMemory& memory,
+                               const std::string& name) const {
     VkImageCreateInfo ci{};
     ci.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     ci.imageType     = VK_IMAGE_TYPE_2D;
@@ -260,10 +352,13 @@ void VulkanDevice::createImage(uint32_t width, uint32_t height, VkFormat format,
     ai.memoryTypeIndex = findMemoryType(req.memoryTypeBits, props);
     check(vkAllocateMemory(device_, &ai, nullptr, &memory), "vkAllocateMemory(image)");
     vkBindImageMemory(device_, image, memory, 0);
+    vkdebug::setName(device_, image, name);
+    vkdebug::setName(device_, memory, name + " memory");
 }
 
 VkImageView VulkanDevice::createImageView(VkImage image, VkFormat format,
-                                          VkImageAspectFlags aspect) const {
+                                          VkImageAspectFlags aspect,
+                                          const std::string& name) const {
     VkImageViewCreateInfo ci{};
     ci.sType                           = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     ci.image                           = image;
@@ -276,6 +371,7 @@ VkImageView VulkanDevice::createImageView(VkImage image, VkFormat format,
     ci.subresourceRange.layerCount     = 1;
     VkImageView view = VK_NULL_HANDLE;
     check(vkCreateImageView(device_, &ci, nullptr, &view), "vkCreateImageView");
+    vkdebug::setName(device_, view, name);
     return view;
 }
 

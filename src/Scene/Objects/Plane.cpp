@@ -1,8 +1,8 @@
 #include "Plane.hpp"
 
 Plane::Plane(RenderContext& ctx, float size) : SceneObject(ctx), halfSize_(size * 0.5f) {
-    uploadMesh(buildGeometry(size));
     name = "Plane";
+    uploadMesh(buildGeometry(size));
 }
 
 MeshData Plane::buildGeometry(float size) {

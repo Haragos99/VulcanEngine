@@ -1,4 +1,5 @@
 #include "FrameResources.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
 using namespace vkutil;
@@ -26,20 +27,45 @@ FrameResources::FrameResources(const VulkanDevice& device, uint32_t swapImageCou
     for (int i = 0; i < kMaxFramesInFlight; ++i) {
         check(vkCreateSemaphore(dev, &si, nullptr, &imageAvailable_[i]), "imageAvailable semaphore");
         check(vkCreateFence(dev, &fi, nullptr, &inFlightFences_[i]), "inFlight fence");
+        const std::string frame = "frame " + std::to_string(i);
+        vkdebug::setName(dev, commandBuffers_[i], "Command buffer, " + frame);
+        vkdebug::setName(dev, imageAvailable_[i], "Image available, " + frame);
+        vkdebug::setName(dev, inFlightFences_[i], "In flight, " + frame);
     }
 
-    // One "render finished" semaphore per swap image: presentation waits on the
-    // semaphore tied to the image, not to the frame slot.
-    renderFinished_.resize(swapImageCount);
-    for (uint32_t i = 0; i < swapImageCount; ++i)
-        check(vkCreateSemaphore(dev, &si, nullptr, &renderFinished_[i]), "renderFinished semaphore");
+    createRenderFinishedSemaphores(swapImageCount);
 }
 
 FrameResources::~FrameResources() {
     VkDevice dev = device_.handle();
     for (auto s : imageAvailable_) vkDestroySemaphore(dev, s, nullptr);
-    for (auto s : renderFinished_) vkDestroySemaphore(dev, s, nullptr);
+    destroyRenderFinishedSemaphores();
     for (auto f : inFlightFences_) vkDestroyFence(dev, f, nullptr);
+}
+
+void FrameResources::onSwapchainRecreated(uint32_t swapImageCount) {
+    if (swapImageCount == renderFinished_.size()) return;
+    destroyRenderFinishedSemaphores();
+    createRenderFinishedSemaphores(swapImageCount);
+}
+
+// One "render finished" semaphore per swap image: presentation waits on the
+// semaphore tied to the image, not to the frame slot.
+void FrameResources::createRenderFinishedSemaphores(uint32_t swapImageCount) {
+    VkSemaphoreCreateInfo si{};
+    si.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    renderFinished_.resize(swapImageCount, VK_NULL_HANDLE);
+    for (uint32_t i = 0; i < swapImageCount; ++i) {
+        check(vkCreateSemaphore(device_.handle(), &si, nullptr, &renderFinished_[i]),
+              "renderFinished semaphore");
+        vkdebug::setName(device_.handle(), renderFinished_[i],
+                         "Render finished, image " + std::to_string(i));
+    }
+}
+
+void FrameResources::destroyRenderFinishedSemaphores() {
+    for (auto s : renderFinished_) vkDestroySemaphore(device_.handle(), s, nullptr);
+    renderFinished_.clear();
 }
 
 void FrameResources::waitForFrame(uint32_t frame) const {

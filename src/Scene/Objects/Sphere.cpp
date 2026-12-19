@@ -4,8 +4,8 @@
 #include <cmath>
 
 Sphere::Sphere(RenderContext& ctx, uint32_t segments, uint32_t rings) : SceneObject(ctx) {
-    uploadMesh(buildGeometry(segments, rings));
     name = "Sphere";
+    uploadMesh(buildGeometry(segments, rings));
 }
 
 MeshData Sphere::buildGeometry(uint32_t segments, uint32_t rings) {

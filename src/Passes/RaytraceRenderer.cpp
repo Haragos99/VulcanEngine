@@ -1,5 +1,6 @@
 #include "RaytraceRenderer.hpp"
 #include "Scene.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
 #include <array>
@@ -43,12 +44,14 @@ void RaytraceRenderer::createDescriptors() {
     lci.bindingCount = 1;
     lci.pBindings    = &uboBinding;
     check(vkCreateDescriptorSetLayout(dev, &lci, nullptr, &setLayout_), "rt set layout");
+    vkdebug::setName(dev, setLayout_, "Raytracer set layout");
 
     VkPipelineLayoutCreateInfo plci{};
     plci.sType          = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     plci.setLayoutCount = 1;
     plci.pSetLayouts    = &setLayout_;
     check(vkCreatePipelineLayout(dev, &plci, nullptr, &pipelineLayout_), "rt pipeline layout");
+    vkdebug::setName(dev, pipelineLayout_, "Raytracer pipeline layout");
 
     const VkDeviceSize size = sizeof(RaytraceUBO);
     buffers_.resize(kMaxFramesInFlight);
@@ -57,7 +60,7 @@ void RaytraceRenderer::createDescriptors() {
     for (int i = 0; i < kMaxFramesInFlight; ++i) {
         device_.createBuffer(size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                             buffers_[i], memory_[i]);
+                             buffers_[i], memory_[i], "Raytracer UBO, frame " + std::to_string(i));
         vkMapMemory(dev, memory_[i], 0, size, 0, &mapped_[i]);
     }
 
@@ -70,6 +73,7 @@ void RaytraceRenderer::createDescriptors() {
     pci.pPoolSizes    = &poolSize;
     pci.maxSets       = kMaxFramesInFlight;
     check(vkCreateDescriptorPool(dev, &pci, nullptr, &pool_), "rt descriptor pool");
+    vkdebug::setName(dev, pool_, "Raytracer descriptor pool");
 
     std::vector<VkDescriptorSetLayout> layouts(kMaxFramesInFlight, setLayout_);
     VkDescriptorSetAllocateInfo ai{};
@@ -93,13 +97,14 @@ void RaytraceRenderer::createDescriptors() {
         w.descriptorCount = 1;
         w.pBufferInfo     = &bi;
         vkUpdateDescriptorSets(dev, 1, &w, 0, nullptr);
+        vkdebug::setName(dev, sets_[i], "Raytracer set, frame " + std::to_string(i));
     }
 }
 
 void RaytraceRenderer::createPipeline(VkRenderPass renderPass) {
     VkDevice dev = device_.handle();
-    VkShaderModule vert = device_.createShaderModule(readFile("rt.vert.spv"));
-    VkShaderModule frag = device_.createShaderModule(readFile("rt.frag.spv"));
+    VkShaderModule vert = device_.createShaderModule(readShader("rt.vert.spv"));
+    VkShaderModule frag = device_.createShaderModule(readShader("rt.frag.spv"));
 
     VkPipelineShaderStageCreateInfo vs{};
     vs.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -173,6 +178,7 @@ void RaytraceRenderer::createPipeline(VkRenderPass renderPass) {
     pi.subpass             = 0;
     check(vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &pi, nullptr, &pipeline_),
           "vkCreateGraphicsPipelines(raytracer)");
+    vkdebug::setName(dev, pipeline_, "Raytracer pipeline");
 
     vkDestroyShaderModule(dev, frag, nullptr);
     vkDestroyShaderModule(dev, vert, nullptr);

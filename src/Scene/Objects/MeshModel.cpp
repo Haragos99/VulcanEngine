@@ -1,10 +1,11 @@
 #include "MeshModel.hpp"
 
-MeshModel::MeshModel(RenderContext& ctx, const MeshData& data) : SceneObject(ctx) {
+MeshModel::MeshModel(RenderContext& ctx, const MeshData& data, const std::string& modelName)
+    : SceneObject(ctx) {
+    name = modelName.empty() ? "Model" : modelName;
     uploadMesh(data);
     computeBounds(data, boundsMin_, boundsMax_);
     shader = ctx.shaders().get(kVertexShader, kFragmentShader);
-    name   = "Model";
 }
 
 void MeshModel::computeBounds(const MeshData& data, vmath::vec3& outMin, vmath::vec3& outMax) {

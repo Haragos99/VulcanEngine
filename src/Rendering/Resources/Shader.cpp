@@ -1,6 +1,7 @@
 #include "Shader.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
-#include "Vertex.hpp"
+#include "VertexLayout.hpp"
 
 #include <array>
 #include <vector>
@@ -13,7 +14,7 @@ Shader::~Shader() {
 }
 
 VkShaderModule Shader::createModule(const std::string& spvFile) const {
-    auto code = readFile(spvFile);
+    auto code = readShader(spvFile);
     VkShaderModuleCreateInfo ci{};
     ci.sType    = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
     ci.codeSize = code.size();
@@ -38,8 +39,8 @@ void Shader::load(VkDevice device, VkRenderPass renderPass, VkPipelineLayout lay
     fs.stage = VK_SHADER_STAGE_FRAGMENT_BIT; fs.module = frag; fs.pName = "main";
     VkPipelineShaderStageCreateInfo stages[] = {vs, fs};
 
-    auto binding = Vertex::bindingDescription();
-    auto attrs   = Vertex::attributeDescriptions();
+    auto binding = VertexLayout::bindingDescription();
+    auto attrs   = VertexLayout::attributeDescriptions();
     VkPipelineVertexInputStateCreateInfo vertexInput{};
     vertexInput.sType                           = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     vertexInput.vertexBindingDescriptionCount   = 1;
@@ -108,10 +109,12 @@ void Shader::load(VkDevice device, VkRenderPass renderPass, VkPipelineLayout lay
     raster.polygonMode = VK_POLYGON_MODE_FILL;
     check(vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeInfo, nullptr, &solidPipeline_),
           "Shader solid pipeline");
+    vkdebug::setName(device_, solidPipeline_, fragSpv + " solid pipeline");
 
     raster.polygonMode = VK_POLYGON_MODE_LINE;
     check(vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeInfo, nullptr, &wireframePipeline_),
           "Shader wireframe pipeline");
+    vkdebug::setName(device_, wireframePipeline_, fragSpv + " wireframe pipeline");
 
     vkDestroyShaderModule(device_, frag, nullptr);
     vkDestroyShaderModule(device_, vert, nullptr);

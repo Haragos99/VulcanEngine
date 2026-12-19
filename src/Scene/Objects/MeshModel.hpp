@@ -8,7 +8,7 @@
 
 class MeshModel : public SceneObject {
 public:
-    MeshModel(RenderContext& ctx, const MeshData& data);
+    MeshModel(RenderContext& ctx, const MeshData& data, const std::string& modelName);
 
     void localBounds(vmath::vec3& mn, vmath::vec3& mx) const override;
 

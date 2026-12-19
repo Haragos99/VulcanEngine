@@ -9,6 +9,7 @@
 #include <GLFW/glfw3.h>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 class VulkanDevice {
@@ -32,15 +33,17 @@ public:
     void waitIdle() const;
 
     // ---- allocation helpers ----
+    // `name` labels the resource in validation messages and RenderDoc.
     uint32_t findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags props) const;
     VkFormat findDepthFormat() const;
 
     void createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags props,
-                      VkBuffer& buffer, VkDeviceMemory& memory) const;
+                      VkBuffer& buffer, VkDeviceMemory& memory, const std::string& name) const;
     void createImage(uint32_t width, uint32_t height, VkFormat format, VkImageTiling tiling,
                      VkImageUsageFlags usage, VkMemoryPropertyFlags props,
-                     VkImage& image, VkDeviceMemory& memory) const;
-    VkImageView createImageView(VkImage image, VkFormat format, VkImageAspectFlags aspect) const;
+                     VkImage& image, VkDeviceMemory& memory, const std::string& name) const;
+    VkImageView createImageView(VkImage image, VkFormat format, VkImageAspectFlags aspect,
+                                const std::string& name) const;
 
     // Creates a shader module from a SPIR-V blob; the caller destroys it.
     VkShaderModule createShaderModule(const std::vector<char>& code) const;

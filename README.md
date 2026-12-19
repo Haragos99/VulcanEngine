@@ -9,13 +9,27 @@ This project implements every item from `requrments.txt`:
 
 | Requirement                              | Where it lives                                   |
 | ---------------------------------------- | ------------------------------------------------ |
-| Simple color textures                    | `VulkanApp::createTexture` (procedural checker)  |
-| Base math library                        | `src/Math.hpp` (Vulkan-aware GLM wrapper)        |
-| Camera moved with the keyboard           | `Camera::move` + `VulkanApp::processInput`       |
+| Simple color textures                    | `Texture::createCheckerboard`                    |
+| Base math library                        | `src/Core/Math.hpp` (Vulkan-aware GLM wrapper)   |
+| Camera moved with the keyboard           | `Camera::move` + `CameraController`              |
 | Mouse rotation of the scene              | `Camera::rotate` + cursor callback               |
 | Mouse zoom                               | `Camera::zoom` + scroll callback                 |
-| Scene with simple objects (cube)         | `src/Vertex.hpp` geometry + `createGeometry`     |
-| 3 cubes on a plane with sample colors    | `VulkanApp::recordCommandBuffer`                 |
+| Scene with simple objects (cube)         | `src/Scene/Objects/`                             |
+| 3 cubes on a plane with sample colors    | `DefaultSceneBuilder`                            |
+
+---
+
+## Project structure
+
+The layout follows the DirectX 11 project
+[DirectXEngine](https://github.com/Haragos99/DirectXEngine), which is the reference for the
+features being ported. Each folder in `src/` is a static library that depends only downwards:
+
+```text
+Core <- ModelIO, Rendering <- Scene <- Passes <- UI <- App
+```
+
+`Passes` (render passes and `Renderer`) is the one layer specific to this Vulkan version.
 
 ---
 
@@ -66,6 +80,8 @@ cmake --build --preset debug
 
 The executable looks for compiled shaders in a `shaders/` folder next to it; the build copies
 them there automatically.
+Textures and models are read from `resources/`, found by searching upward from
+the executable, so the program can be started from any folder.
 
 ---
 
