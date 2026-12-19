@@ -1,5 +1,6 @@
 #include "SkyboxRenderer.hpp"
 #include "Cube.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
 #include <array>
@@ -9,7 +10,7 @@ using namespace vkutil;
 SkyboxRenderer::SkyboxRenderer(const VulkanDevice& device, VkRenderPass renderPass,
                                VkPipelineLayout pipelineLayout, RenderContext& context)
     : device_(device), context_(context) {
-    mesh_ = context_.createMesh(Cube::buildGeometry());
+    mesh_ = context_.createMesh(Cube::buildGeometry(), "Sky cube");
     createPipeline(renderPass, pipelineLayout);
 }
 
@@ -107,6 +108,7 @@ void SkyboxRenderer::createPipeline(VkRenderPass renderPass, VkPipelineLayout pi
     check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &pipeInfo, nullptr,
                                     &pipeline_),
           "vkCreateGraphicsPipelines(skybox)");
+    vkdebug::setName(device_.handle(), pipeline_, "Sky pipeline");
 
     vkDestroyShaderModule(device_.handle(), frag, nullptr);
     vkDestroyShaderModule(device_.handle(), vert, nullptr);

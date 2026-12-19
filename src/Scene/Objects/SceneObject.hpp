@@ -53,6 +53,7 @@ public:
 
 protected:
     // Uploads CPU geometry and takes ownership of the resulting GPU buffers.
+    // Set `name` first: it labels the buffers.
     void uploadMesh(const MeshData& data);
 
     RenderContext* ctx_ = nullptr;

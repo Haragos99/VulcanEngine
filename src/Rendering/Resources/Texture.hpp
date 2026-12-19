@@ -6,11 +6,14 @@
 // -----------------------------------------------------------------------------
 #include <vulkan/vulkan.h>
 #include <cstdint>
+#include <string>
 
 class Texture {
 public:
     // Borrows the device handles needed to build and free GPU resources.
-    Texture(VkDevice device, VkPhysicalDevice physical, VkCommandPool pool, VkQueue queue);
+    // `name` labels them in validation messages and RenderDoc.
+    Texture(VkDevice device, VkPhysicalDevice physical, VkCommandPool pool, VkQueue queue,
+            std::string name);
     ~Texture();
 
     Texture(const Texture&)            = delete;
@@ -39,6 +42,8 @@ private:
     VkPhysicalDevice physical_ = VK_NULL_HANDLE;
     VkCommandPool    pool_     = VK_NULL_HANDLE;
     VkQueue          queue_    = VK_NULL_HANDLE;
+
+    std::string name_;
 
     VkImage        image_   = VK_NULL_HANDLE;
     VkDeviceMemory memory_  = VK_NULL_HANDLE;

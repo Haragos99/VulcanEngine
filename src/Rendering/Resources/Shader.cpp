@@ -1,4 +1,5 @@
 #include "Shader.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 #include "Vertex.hpp"
 
@@ -108,10 +109,12 @@ void Shader::load(VkDevice device, VkRenderPass renderPass, VkPipelineLayout lay
     raster.polygonMode = VK_POLYGON_MODE_FILL;
     check(vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeInfo, nullptr, &solidPipeline_),
           "Shader solid pipeline");
+    vkdebug::setName(device_, solidPipeline_, fragSpv + " solid pipeline");
 
     raster.polygonMode = VK_POLYGON_MODE_LINE;
     check(vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeInfo, nullptr, &wireframePipeline_),
           "Shader wireframe pipeline");
+    vkdebug::setName(device_, wireframePipeline_, fragSpv + " wireframe pipeline");
 
     vkDestroyShaderModule(device_, frag, nullptr);
     vkDestroyShaderModule(device_, vert, nullptr);

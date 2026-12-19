@@ -1,5 +1,6 @@
 #include "Renderer.hpp"
 
+#include "DebugUtils.hpp"
 #include "Scene.hpp"
 #include "VulkanUtils.hpp"
 
@@ -59,15 +60,22 @@ void Renderer::recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
     vkCmdSetScissor(cmd, 0, 1, &scissor);
 
     if (mode == RenderMode::Raytrace) {
+        const vkdebug::ScopedLabel label(cmd, "Raytrace");
         raytracer_.record(cmd, currentFrame_);
     } else {
         cameraUniforms_.bind(cmd, pipelineLayout_.handle(), currentFrame_);
-        skybox_.record(cmd);
+        {
+            const vkdebug::ScopedLabel label(cmd, "Sky");
+            skybox_.record(cmd);
+        }
+        const vkdebug::ScopedLabel label(cmd, "Scene objects");
         sceneRenderer_.record(cmd, scene, mode);
     }
 
-    if (uiCallback_)
+    if (uiCallback_) {
+        const vkdebug::ScopedLabel label(cmd, "UI");
         uiCallback_(cmd);
+    }
 
     vkCmdEndRenderPass(cmd);
     check(vkEndCommandBuffer(cmd), "vkEndCommandBuffer");

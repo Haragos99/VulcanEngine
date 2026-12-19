@@ -1,4 +1,5 @@
 #include "FrameResources.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
 using namespace vkutil;
@@ -26,6 +27,10 @@ FrameResources::FrameResources(const VulkanDevice& device, uint32_t swapImageCou
     for (int i = 0; i < kMaxFramesInFlight; ++i) {
         check(vkCreateSemaphore(dev, &si, nullptr, &imageAvailable_[i]), "imageAvailable semaphore");
         check(vkCreateFence(dev, &fi, nullptr, &inFlightFences_[i]), "inFlight fence");
+        const std::string frame = "frame " + std::to_string(i);
+        vkdebug::setName(dev, commandBuffers_[i], "Command buffer, " + frame);
+        vkdebug::setName(dev, imageAvailable_[i], "Image available, " + frame);
+        vkdebug::setName(dev, inFlightFences_[i], "In flight, " + frame);
     }
 
     createRenderFinishedSemaphores(swapImageCount);
@@ -50,8 +55,12 @@ void FrameResources::createRenderFinishedSemaphores(uint32_t swapImageCount) {
     VkSemaphoreCreateInfo si{};
     si.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
     renderFinished_.resize(swapImageCount, VK_NULL_HANDLE);
-    for (auto& s : renderFinished_)
-        check(vkCreateSemaphore(device_.handle(), &si, nullptr, &s), "renderFinished semaphore");
+    for (uint32_t i = 0; i < swapImageCount; ++i) {
+        check(vkCreateSemaphore(device_.handle(), &si, nullptr, &renderFinished_[i]),
+              "renderFinished semaphore");
+        vkdebug::setName(device_.handle(), renderFinished_[i],
+                         "Render finished, image " + std::to_string(i));
+    }
 }
 
 void FrameResources::destroyRenderFinishedSemaphores() {

@@ -6,6 +6,7 @@
 // resources (Dependency Inversion for the whole Scene layer).
 // -----------------------------------------------------------------------------
 #include <memory>
+#include <string>
 #include <vulkan/vulkan.h>
 
 #include "ShaderLibrary.hpp"
@@ -25,8 +26,8 @@ public:
     RenderContext(const RenderContext&)            = delete;
     RenderContext& operator=(const RenderContext&) = delete;
 
-    // Upload a mesh to the GPU / free it again.
-    Mesh createMesh(const MeshData& data) const;
+    // Upload a mesh to the GPU / free it again. `name` labels its buffers.
+    Mesh createMesh(const MeshData& data, const std::string& name) const;
     void destroyMesh(Mesh& mesh) const;
 
     // Solid-color texture already wired to the engine's texture set layout.
@@ -44,7 +45,8 @@ public:
 
 private:
     void uploadDeviceLocal(const void* data, VkDeviceSize size, VkBufferUsageFlags usage,
-                           VkBuffer& buffer, VkDeviceMemory& mem) const;
+                           VkBuffer& buffer, VkDeviceMemory& mem,
+                           const std::string& name) const;
     VkCommandBuffer beginSingleTime() const;
     void            endSingleTime(VkCommandBuffer cmd) const;
 

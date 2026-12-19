@@ -1,5 +1,6 @@
 #include "ScenePipelineLayout.hpp"
 #include "RenderTypes.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
 #include <array>
@@ -24,6 +25,7 @@ ScenePipelineLayout::ScenePipelineLayout(const VulkanDevice& device,
     ci.pPushConstantRanges    = &pushRange;
     check(vkCreatePipelineLayout(device_.handle(), &ci, nullptr, &layout_),
           "vkCreatePipelineLayout(scene)");
+    vkdebug::setName(device_.handle(), layout_, "Scene pipeline layout");
 }
 
 ScenePipelineLayout::~ScenePipelineLayout() {

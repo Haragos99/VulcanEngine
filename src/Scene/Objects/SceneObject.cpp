@@ -1,4 +1,5 @@
 #include "SceneObject.hpp"
+#include "DebugUtils.hpp"
 #include "RenderTypes.hpp" // PushConstants
 #include "Shader.hpp"
 #include "Texture.hpp"
@@ -19,7 +20,7 @@ SceneObject::~SceneObject() {
 
 void SceneObject::uploadMesh(const MeshData& data) {
     if (ctx_)
-        mesh_ = ctx_->createMesh(data);
+        mesh_ = ctx_->createMesh(data, name);
 }
 
 vmath::mat4 SceneObject::modelMatrix() const {
@@ -38,6 +39,7 @@ bool SceneObject::analyticSphere(vmath::vec4&) const {
 void SceneObject::draw(VkCommandBuffer cmd, VkPipelineLayout layout, bool wireframe) const {
     if (mesh_.indexCount == 0)
         return;
+    const vkdebug::ScopedLabel label(cmd, name.c_str());
     if (shader)
         shader->bind(cmd, wireframe);
     if (texture)

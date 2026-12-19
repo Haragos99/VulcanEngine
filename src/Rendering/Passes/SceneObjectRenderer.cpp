@@ -1,5 +1,6 @@
 #include "SceneObjectRenderer.hpp"
 
+#include "DebugUtils.hpp"
 #include "Scene.hpp"
 #include "Shader.hpp"
 #include "Texture.hpp"
@@ -32,6 +33,7 @@ void SceneObjectRenderer::drawSelectionHighlight(VkCommandBuffer cmd, const Scen
     if (!obj || obj->mesh().indexCount == 0)
         return;
 
+    const vkdebug::ScopedLabel label(cmd, "Selection highlight");
     if (obj->shader)  obj->shader->bind(cmd, true);
     if (obj->texture) obj->texture->bind(cmd, pipelineLayout_, 1);
 

@@ -1,14 +1,17 @@
 #include "Texture.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
 #include <array>
 #include <cstring>
+#include <utility>
 #include <vector>
 
 using namespace vkutil;
 
-Texture::Texture(VkDevice device, VkPhysicalDevice physical, VkCommandPool pool, VkQueue queue)
-    : device_(device), physical_(physical), pool_(pool), queue_(queue) {}
+Texture::Texture(VkDevice device, VkPhysicalDevice physical, VkCommandPool pool, VkQueue queue,
+                 std::string name)
+    : device_(device), physical_(physical), pool_(pool), queue_(queue), name_(std::move(name)) {}
 
 Texture::~Texture() {
     if (sampler_) vkDestroySampler(device_, sampler_, nullptr);
@@ -104,6 +107,8 @@ void Texture::createFromPixels(const void* pixels, uint32_t w, uint32_t h) {
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
         check(vkAllocateMemory(device_, &ai, nullptr, &stagingMem), "Texture staging memory");
         vkBindBufferMemory(device_, staging, stagingMem, 0);
+        vkdebug::setName(device_, staging, name_ + " staging");
+        vkdebug::setName(device_, stagingMem, name_ + " staging memory");
 
         void* data;
         vkMapMemory(device_, stagingMem, 0, imageSize, 0, &data);
@@ -135,6 +140,8 @@ void Texture::createFromPixels(const void* pixels, uint32_t w, uint32_t h) {
         ai.memoryTypeIndex = findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
         check(vkAllocateMemory(device_, &ai, nullptr, &memory_), "Texture image memory");
         vkBindImageMemory(device_, image_, memory_, 0);
+        vkdebug::setName(device_, image_, name_);
+        vkdebug::setName(device_, memory_, name_ + " memory");
     }
 
     // UNDEFINED -> TRANSFER_DST, copy, TRANSFER_DST -> SHADER_READ_ONLY.
@@ -189,6 +196,7 @@ void Texture::createFromPixels(const void* pixels, uint32_t w, uint32_t h) {
     vi.subresourceRange.levelCount     = 1;
     vi.subresourceRange.layerCount     = 1;
     check(vkCreateImageView(device_, &vi, nullptr, &view_), "Texture image view");
+    vkdebug::setName(device_, view_, name_ + " view");
 }
 
 void Texture::createSampler() {
@@ -202,6 +210,7 @@ void Texture::createSampler() {
     si.borderColor  = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
     si.mipmapMode   = VK_SAMPLER_MIPMAP_MODE_NEAREST;
     check(vkCreateSampler(device_, &si, nullptr, &sampler_), "Texture sampler");
+    vkdebug::setName(device_, sampler_, name_ + " sampler");
 }
 
 void Texture::allocateDescriptor(VkDescriptorPool pool, VkDescriptorSetLayout layout) {
@@ -211,6 +220,7 @@ void Texture::allocateDescriptor(VkDescriptorPool pool, VkDescriptorSetLayout la
     ai.descriptorSetCount = 1;
     ai.pSetLayouts        = &layout;
     check(vkAllocateDescriptorSets(device_, &ai, &set_), "Texture descriptor set");
+    vkdebug::setName(device_, set_, name_ + " set");
 
     VkDescriptorImageInfo imgInfo{};
     imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;

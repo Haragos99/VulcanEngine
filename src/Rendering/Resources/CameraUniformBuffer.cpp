@@ -1,4 +1,5 @@
 #include "CameraUniformBuffer.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
 #include <cstring>
@@ -20,6 +21,7 @@ CameraUniformBuffer::CameraUniformBuffer(const VulkanDevice& device) : device_(d
     lci.pBindings    = &uboBinding;
     check(vkCreateDescriptorSetLayout(dev, &lci, nullptr, &layout_),
           "vkCreateDescriptorSetLayout(camera)");
+    vkdebug::setName(dev, layout_, "Camera set layout");
 
     const VkDeviceSize size = sizeof(UniformBufferObject);
     buffers_.resize(kMaxFramesInFlight);
@@ -28,7 +30,7 @@ CameraUniformBuffer::CameraUniformBuffer(const VulkanDevice& device) : device_(d
     for (int i = 0; i < kMaxFramesInFlight; ++i) {
         device_.createBuffer(size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                             buffers_[i], memory_[i]);
+                             buffers_[i], memory_[i], "Camera UBO, frame " + std::to_string(i));
         vkMapMemory(dev, memory_[i], 0, size, 0, &mapped_[i]);
     }
 
@@ -42,6 +44,7 @@ CameraUniformBuffer::CameraUniformBuffer(const VulkanDevice& device) : device_(d
     pci.pPoolSizes    = &poolSize;
     pci.maxSets       = kMaxFramesInFlight;
     check(vkCreateDescriptorPool(dev, &pci, nullptr, &pool_), "vkCreateDescriptorPool(camera)");
+    vkdebug::setName(dev, pool_, "Camera descriptor pool");
 
     std::vector<VkDescriptorSetLayout> layouts(kMaxFramesInFlight, layout_);
     VkDescriptorSetAllocateInfo ai{};
@@ -66,6 +69,7 @@ CameraUniformBuffer::CameraUniformBuffer(const VulkanDevice& device) : device_(d
         write.descriptorCount = 1;
         write.pBufferInfo     = &bufInfo;
         vkUpdateDescriptorSets(dev, 1, &write, 0, nullptr);
+        vkdebug::setName(dev, sets_[i], "Camera set, frame " + std::to_string(i));
     }
 }
 

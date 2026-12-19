@@ -12,7 +12,8 @@ RenderContext::RenderContext(const VulkanDevice& device, const TextureDescriptor
       texturePool_(texturePool),
       shaders_(device.handle(), renderPass, pipelineLayout) {
     defaultTexture = std::make_shared<Texture>(device_.handle(), device_.physicalDevice(),
-                                               device_.commandPool(), device_.graphicsQueue());
+                                               device_.commandPool(), device_.graphicsQueue(),
+                                               "Checkerboard texture");
     defaultTexture->createCheckerboard();
     defaultTexture->allocateDescriptor(texturePool_.pool(), texturePool_.layout());
 
@@ -28,7 +29,8 @@ void RenderContext::waitIdle() const {
 std::shared_ptr<Texture> RenderContext::createSolidColorTexture(float r, float g, float b,
                                                                 float a) const {
     auto texture = std::make_shared<Texture>(device_.handle(), device_.physicalDevice(),
-                                             device_.commandPool(), device_.graphicsQueue());
+                                             device_.commandPool(), device_.graphicsQueue(),
+                                             "Solid color texture");
     texture->createSolidColor(r, g, b, a);
     texture->allocateDescriptor(texturePool_.pool(), texturePool_.layout());
     return texture;
@@ -61,19 +63,20 @@ void RenderContext::endSingleTime(VkCommandBuffer cmd) const {
 }
 
 void RenderContext::uploadDeviceLocal(const void* data, VkDeviceSize size, VkBufferUsageFlags usage,
-                                      VkBuffer& buffer, VkDeviceMemory& mem) const {
+                                      VkBuffer& buffer, VkDeviceMemory& mem,
+                                      const std::string& name) const {
     VkBuffer       staging    = VK_NULL_HANDLE;
     VkDeviceMemory stagingMem = VK_NULL_HANDLE;
     device_.createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                         staging, stagingMem);
+                         staging, stagingMem, name + " staging");
     void* mapped = nullptr;
     vkMapMemory(device_.handle(), stagingMem, 0, size, 0, &mapped);
     std::memcpy(mapped, data, static_cast<size_t>(size));
     vkUnmapMemory(device_.handle(), stagingMem);
 
     device_.createBuffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT | usage,
-                         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, buffer, mem);
+                         VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, buffer, mem, name);
 
     VkCommandBuffer cmd = beginSingleTime();
     VkBufferCopy region{};
@@ -85,13 +88,15 @@ void RenderContext::uploadDeviceLocal(const void* data, VkDeviceSize size, VkBuf
     vkFreeMemory(device_.handle(), stagingMem, nullptr);
 }
 
-Mesh RenderContext::createMesh(const MeshData& data) const {
+Mesh RenderContext::createMesh(const MeshData& data, const std::string& name) const {
     Mesh m;
     m.indexCount = static_cast<uint32_t>(data.indices.size());
     uploadDeviceLocal(data.vertices.data(), sizeof(Vertex) * data.vertices.size(),
-                      VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, m.vertexBuffer, m.vertexMemory);
+                      VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, m.vertexBuffer, m.vertexMemory,
+                      name + " vertices");
     uploadDeviceLocal(data.indices.data(), sizeof(uint32_t) * data.indices.size(),
-                      VK_BUFFER_USAGE_INDEX_BUFFER_BIT, m.indexBuffer, m.indexMemory);
+                      VK_BUFFER_USAGE_INDEX_BUFFER_BIT, m.indexBuffer, m.indexMemory,
+                      name + " indices");
     return m;
 }
 

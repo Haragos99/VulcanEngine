@@ -1,4 +1,5 @@
 #include "TextureDescriptorPool.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
 using namespace vkutil;
@@ -17,6 +18,7 @@ TextureDescriptorPool::TextureDescriptorPool(const VulkanDevice& device, uint32_
     lci.pBindings    = &samplerBinding;
     check(vkCreateDescriptorSetLayout(device_.handle(), &lci, nullptr, &layout_),
           "vkCreateDescriptorSetLayout(texture)");
+    vkdebug::setName(device_.handle(), layout_, "Texture set layout");
 
     VkDescriptorPoolSize size{};
     size.type            = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
@@ -29,6 +31,7 @@ TextureDescriptorPool::TextureDescriptorPool(const VulkanDevice& device, uint32_
     pci.maxSets       = maxTextures;
     check(vkCreateDescriptorPool(device_.handle(), &pci, nullptr, &pool_),
           "vkCreateDescriptorPool(texture)");
+    vkdebug::setName(device_.handle(), pool_, "Texture descriptor pool");
 }
 
 TextureDescriptorPool::~TextureDescriptorPool() {

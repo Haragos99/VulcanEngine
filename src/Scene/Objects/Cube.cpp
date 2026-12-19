@@ -13,8 +13,8 @@ void addQuad(MeshData& m, vmath::vec3 a, vmath::vec3 b, vmath::vec3 c, vmath::ve
 } // namespace
 
 Cube::Cube(RenderContext& ctx) : SceneObject(ctx) {
-    uploadMesh(buildGeometry());
     name = "Cube";
+    uploadMesh(buildGeometry());
 }
 
 MeshData Cube::buildGeometry() {

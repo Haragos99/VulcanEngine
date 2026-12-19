@@ -1,4 +1,5 @@
 #include "VulkanDevice.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
 #include <cstring>
@@ -30,6 +31,17 @@ VkDebugUtilsMessengerCreateInfoEXT makeDebugInfo() {
                      VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     ci.pfnUserCallback = debugCallback;
     return ci;
+}
+
+// Layer settings are an extension of the validation layer itself, not the driver.
+bool validationLayerSupports(const char* extension) {
+    uint32_t count = 0;
+    vkEnumerateInstanceExtensionProperties(kValidationLayers[0], &count, nullptr);
+    std::vector<VkExtensionProperties> available(count);
+    vkEnumerateInstanceExtensionProperties(kValidationLayers[0], &count, available.data());
+    for (const auto& e : available)
+        if (std::strcmp(extension, e.extensionName) == 0) return true;
+    return false;
 }
 
 constexpr uint32_t kVendorNvidia = 0x10DE; // PCI vendor ID
@@ -133,8 +145,16 @@ void VulkanDevice::createInstance() {
     uint32_t glfwCount = 0;
     const char** glfwExt = glfwGetRequiredInstanceExtensions(&glfwCount);
     std::vector<const char*> extensions(glfwExt, glfwExt + glfwCount);
-    if (kEnableValidation)
+    bool syncValidation = false;
+    if (kEnableValidation) {
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        syncValidation = validationLayerSupports(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
+        if (syncValidation)
+            extensions.push_back(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
+        else
+            std::cerr << "[Vulkan] Warning: the validation layer is too old for "
+                         "synchronization validation" << std::endl;
+    }
 
     VkInstanceCreateInfo ci{};
     ci.sType                   = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -142,14 +162,29 @@ void VulkanDevice::createInstance() {
     ci.enabledExtensionCount   = static_cast<uint32_t>(extensions.size());
     ci.ppEnabledExtensionNames = extensions.data();
 
+    // Off by default in the layer: reports missing or wrong barriers.
+    const VkBool32 enabled = VK_TRUE;
+    VkLayerSettingEXT syncSetting{};
+    syncSetting.pLayerName   = kValidationLayers[0];
+    syncSetting.pSettingName = "validate_sync";
+    syncSetting.type         = VK_LAYER_SETTING_TYPE_BOOL32_EXT;
+    syncSetting.valueCount   = 1;
+    syncSetting.pValues      = &enabled;
+    VkLayerSettingsCreateInfoEXT layerSettings{};
+    layerSettings.sType        = VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT;
+    layerSettings.settingCount = 1;
+    layerSettings.pSettings    = &syncSetting;
+
     VkDebugUtilsMessengerCreateInfoEXT dbg = makeDebugInfo();
     if (kEnableValidation) {
         ci.enabledLayerCount   = static_cast<uint32_t>(kValidationLayers.size());
         ci.ppEnabledLayerNames = kValidationLayers.data();
         ci.pNext               = &dbg;
+        if (syncValidation) dbg.pNext = &layerSettings;
     }
 
     check(vkCreateInstance(&ci, nullptr, &instance_), "vkCreateInstance");
+    if (kEnableValidation) vkdebug::init(instance_);
 }
 
 void VulkanDevice::setupDebugMessenger() {
@@ -229,6 +264,9 @@ void VulkanDevice::createLogicalDevice() {
     check(vkCreateDevice(physical_, &ci, nullptr, &device_), "vkCreateDevice");
     vkGetDeviceQueue(device_, graphicsFamily_, 0, &graphicsQueue_);
     vkGetDeviceQueue(device_, presentFamily_, 0, &presentQueue_);
+    vkdebug::setName(device_, graphicsQueue_, "Graphics queue");
+    if (presentQueue_ != graphicsQueue_)
+        vkdebug::setName(device_, presentQueue_, "Present queue");
 }
 
 void VulkanDevice::createCommandPool() {
@@ -237,6 +275,7 @@ void VulkanDevice::createCommandPool() {
     ci.flags            = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     ci.queueFamilyIndex = graphicsFamily_;
     check(vkCreateCommandPool(device_, &ci, nullptr, &commandPool_), "vkCreateCommandPool");
+    vkdebug::setName(device_, commandPool_, "Graphics command pool");
 }
 
 // ============================================================================
@@ -265,7 +304,8 @@ VkFormat VulkanDevice::findDepthFormat() const {
 
 void VulkanDevice::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
                                 VkMemoryPropertyFlags props,
-                                VkBuffer& buffer, VkDeviceMemory& memory) const {
+                                VkBuffer& buffer, VkDeviceMemory& memory,
+                                const std::string& name) const {
     VkBufferCreateInfo bi{};
     bi.sType       = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     bi.size        = size;
@@ -281,12 +321,15 @@ void VulkanDevice::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
     ai.memoryTypeIndex = findMemoryType(req.memoryTypeBits, props);
     check(vkAllocateMemory(device_, &ai, nullptr, &memory), "vkAllocateMemory");
     vkBindBufferMemory(device_, buffer, memory, 0);
+    vkdebug::setName(device_, buffer, name);
+    vkdebug::setName(device_, memory, name + " memory");
 }
 
 void VulkanDevice::createImage(uint32_t width, uint32_t height, VkFormat format,
                                VkImageTiling tiling, VkImageUsageFlags usage,
                                VkMemoryPropertyFlags props,
-                               VkImage& image, VkDeviceMemory& memory) const {
+                               VkImage& image, VkDeviceMemory& memory,
+                               const std::string& name) const {
     VkImageCreateInfo ci{};
     ci.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     ci.imageType     = VK_IMAGE_TYPE_2D;
@@ -309,10 +352,13 @@ void VulkanDevice::createImage(uint32_t width, uint32_t height, VkFormat format,
     ai.memoryTypeIndex = findMemoryType(req.memoryTypeBits, props);
     check(vkAllocateMemory(device_, &ai, nullptr, &memory), "vkAllocateMemory(image)");
     vkBindImageMemory(device_, image, memory, 0);
+    vkdebug::setName(device_, image, name);
+    vkdebug::setName(device_, memory, name + " memory");
 }
 
 VkImageView VulkanDevice::createImageView(VkImage image, VkFormat format,
-                                          VkImageAspectFlags aspect) const {
+                                          VkImageAspectFlags aspect,
+                                          const std::string& name) const {
     VkImageViewCreateInfo ci{};
     ci.sType                           = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     ci.image                           = image;
@@ -325,6 +371,7 @@ VkImageView VulkanDevice::createImageView(VkImage image, VkFormat format,
     ci.subresourceRange.layerCount     = 1;
     VkImageView view = VK_NULL_HANDLE;
     check(vkCreateImageView(device_, &ci, nullptr, &view), "vkCreateImageView");
+    vkdebug::setName(device_, view, name);
     return view;
 }
 

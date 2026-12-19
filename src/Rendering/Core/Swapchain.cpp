@@ -1,4 +1,5 @@
 #include "Swapchain.hpp"
+#include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
 #include <algorithm>
@@ -119,6 +120,9 @@ void Swapchain::createSwapchain() {
     vkGetSwapchainImagesKHR(device_.handle(), swapchain_, &imageCount, nullptr);
     images_.resize(imageCount);
     vkGetSwapchainImagesKHR(device_.handle(), swapchain_, &imageCount, images_.data());
+    vkdebug::setName(device_.handle(), swapchain_, "Swapchain");
+    for (size_t i = 0; i < images_.size(); ++i)
+        vkdebug::setName(device_.handle(), images_[i], "Swapchain image " + std::to_string(i));
     format_ = chosen.format;
     extent_ = extent;
 }
@@ -126,7 +130,8 @@ void Swapchain::createSwapchain() {
 void Swapchain::createImageViews() {
     imageViews_.resize(images_.size());
     for (size_t i = 0; i < images_.size(); ++i)
-        imageViews_[i] = device_.createImageView(images_[i], format_, VK_IMAGE_ASPECT_COLOR_BIT);
+        imageViews_[i] = device_.createImageView(images_[i], format_, VK_IMAGE_ASPECT_COLOR_BIT,
+                                                 "Swapchain view " + std::to_string(i));
 }
 
 void Swapchain::createRenderPass() {
@@ -164,11 +169,13 @@ void Swapchain::createRenderPass() {
     VkSubpassDependency dep{};
     dep.srcSubpass    = VK_SUBPASS_EXTERNAL;
     dep.dstSubpass    = 0;
+    // The depth buffer is shared by all frames in flight, so clearing it must wait
+    // for the previous frame's depth writes, which end in the late tests.
     dep.srcStageMask  = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-                        VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+                        VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     dep.dstStageMask  = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
                         VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-    dep.srcAccessMask = 0;
+    dep.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     dep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
                         VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
 
@@ -183,13 +190,16 @@ void Swapchain::createRenderPass() {
     ci.pDependencies   = &dep;
 
     check(vkCreateRenderPass(device_.handle(), &ci, nullptr, &renderPass_), "vkCreateRenderPass");
+    vkdebug::setName(device_.handle(), renderPass_, "Main render pass");
 }
 
 void Swapchain::createDepthResources() {
     device_.createImage(extent_.width, extent_.height, depthFormat_, VK_IMAGE_TILING_OPTIMAL,
                         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, depthImage_, depthMemory_);
-    depthView_ = device_.createImageView(depthImage_, depthFormat_, VK_IMAGE_ASPECT_DEPTH_BIT);
+                        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, depthImage_, depthMemory_,
+                        "Depth buffer");
+    depthView_ = device_.createImageView(depthImage_, depthFormat_, VK_IMAGE_ASPECT_DEPTH_BIT,
+                                         "Depth buffer view");
 }
 
 void Swapchain::createFramebuffers() {
@@ -206,5 +216,6 @@ void Swapchain::createFramebuffers() {
         ci.layers          = 1;
         check(vkCreateFramebuffer(device_.handle(), &ci, nullptr, &framebuffers_[i]),
               "vkCreateFramebuffer");
+        vkdebug::setName(device_.handle(), framebuffers_[i], "Framebuffer " + std::to_string(i));
     }
 }

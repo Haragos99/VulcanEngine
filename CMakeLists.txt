@@ -31,6 +31,7 @@ add_executable(VulcanEngine
     src/Core/WindowApp.cpp
     src/Core/CameraController.cpp
 
+    src/Rendering/Core/DebugUtils.cpp
     src/Rendering/Core/VulkanDevice.cpp
     src/Rendering/Core/Swapchain.cpp
 
