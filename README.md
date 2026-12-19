@@ -19,6 +19,20 @@ This project implements every item from `requrments.txt`:
 
 ---
 
+## Project structure
+
+The layout follows the DirectX 11 project
+[DirectXEngine](https://github.com/Haragos99/DirectXEngine), which is the reference for the
+features being ported. Each folder in `src/` is a static library that depends only downwards:
+
+```text
+Core <- ModelIO, Rendering <- Scene <- Passes <- UI <- App
+```
+
+`Passes` (render passes and `Renderer`) is the one layer specific to this Vulkan version.
+
+---
+
 ## Dependencies
 
 Everything below is what the project needs to build and run, and why.
