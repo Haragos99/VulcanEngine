@@ -9,8 +9,9 @@
 #include <string>
 #include <vulkan/vulkan.h>
 
+#include "Mesh.hpp"
 #include "ShaderLibrary.hpp"
-#include "Vertex.hpp" // Mesh, MeshData
+#include "Vertex.hpp" // MeshData
 
 class Texture;
 class Shader;

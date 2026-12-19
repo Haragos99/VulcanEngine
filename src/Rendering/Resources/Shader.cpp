@@ -1,7 +1,7 @@
 #include "Shader.hpp"
 #include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
-#include "Vertex.hpp"
+#include "VertexLayout.hpp"
 
 #include <array>
 #include <vector>
@@ -39,8 +39,8 @@ void Shader::load(VkDevice device, VkRenderPass renderPass, VkPipelineLayout lay
     fs.stage = VK_SHADER_STAGE_FRAGMENT_BIT; fs.module = frag; fs.pName = "main";
     VkPipelineShaderStageCreateInfo stages[] = {vs, fs};
 
-    auto binding = Vertex::bindingDescription();
-    auto attrs   = Vertex::attributeDescriptions();
+    auto binding = VertexLayout::bindingDescription();
+    auto attrs   = VertexLayout::attributeDescriptions();
     VkPipelineVertexInputStateCreateInfo vertexInput{};
     vertexInput.sType                           = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     vertexInput.vertexBindingDescriptionCount   = 1;

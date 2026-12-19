@@ -26,10 +26,10 @@ set(IMGUI_SOURCES
 )
 
 add_executable(VulcanEngine
-    src/Core/main.cpp
-    src/Core/Engine.cpp
-    src/Core/WindowApp.cpp
-    src/Core/CameraController.cpp
+    src/App/main.cpp
+    src/App/Engine.cpp
+    src/App/WindowApp.cpp
+    src/App/CameraController.cpp
 
     src/Rendering/Core/DebugUtils.cpp
     src/Rendering/Core/VulkanDevice.cpp
@@ -44,11 +44,11 @@ add_executable(VulcanEngine
     src/Rendering/Resources/Texture.cpp
     src/Rendering/Resources/Shader.cpp
 
-    src/Rendering/Passes/SkyboxRenderer.cpp
-    src/Rendering/Passes/SceneObjectRenderer.cpp
-    src/Rendering/Passes/RaytraceRenderer.cpp
+    src/Passes/SkyboxRenderer.cpp
+    src/Passes/SceneObjectRenderer.cpp
+    src/Passes/RaytraceRenderer.cpp
 
-    src/Rendering/Renderer.cpp
+    src/Passes/Renderer.cpp
 
     src/Scene/Scene.cpp
     src/Scene/Objects/SceneObject.cpp
@@ -67,12 +67,12 @@ add_executable(VulcanEngine
 )
 
 target_include_directories(VulcanEngine PRIVATE
-    src
+    src/App
     src/Core
     src/Rendering
     src/Rendering/Core
     src/Rendering/Resources
-    src/Rendering/Passes
+    src/Passes
     src/Scene
     src/Scene/Objects
     src/Scene/Loaders

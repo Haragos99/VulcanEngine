@@ -1,6 +1,7 @@
 #include "SkyboxRenderer.hpp"
 #include "Cube.hpp"
 #include "DebugUtils.hpp"
+#include "VertexLayout.hpp"
 #include "VulkanUtils.hpp"
 
 #include <array>
@@ -37,8 +38,8 @@ void SkyboxRenderer::createPipeline(VkRenderPass renderPass, VkPipelineLayout pi
 
     VkPipelineShaderStageCreateInfo stages[] = {vs, fs};
 
-    auto binding = Vertex::bindingDescription();
-    auto attrs   = Vertex::attributeDescriptions();
+    auto binding = VertexLayout::bindingDescription();
+    auto attrs   = VertexLayout::attributeDescriptions();
     VkPipelineVertexInputStateCreateInfo vertexInput{};
     vertexInput.sType                           = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     vertexInput.vertexBindingDescriptionCount   = 1;

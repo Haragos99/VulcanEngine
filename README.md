@@ -9,13 +9,13 @@ This project implements every item from `requrments.txt`:
 
 | Requirement                              | Where it lives                                   |
 | ---------------------------------------- | ------------------------------------------------ |
-| Simple color textures                    | `VulkanApp::createTexture` (procedural checker)  |
-| Base math library                        | `src/Math.hpp` (Vulkan-aware GLM wrapper)        |
-| Camera moved with the keyboard           | `Camera::move` + `VulkanApp::processInput`       |
+| Simple color textures                    | `Texture::createCheckerboard`                    |
+| Base math library                        | `src/Core/Math.hpp` (Vulkan-aware GLM wrapper)   |
+| Camera moved with the keyboard           | `Camera::move` + `CameraController`              |
 | Mouse rotation of the scene              | `Camera::rotate` + cursor callback               |
 | Mouse zoom                               | `Camera::zoom` + scroll callback                 |
-| Scene with simple objects (cube)         | `src/Vertex.hpp` geometry + `createGeometry`     |
-| 3 cubes on a plane with sample colors    | `VulkanApp::recordCommandBuffer`                 |
+| Scene with simple objects (cube)         | `src/Scene/Objects/`                             |
+| 3 cubes on a plane with sample colors    | `DefaultSceneBuilder`                            |
 
 ---
 
