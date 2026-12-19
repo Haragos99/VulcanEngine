@@ -25,6 +25,12 @@ Renderer::~Renderer() {
     device_.waitIdle();
 }
 
+void Renderer::recreateSwapchain() {
+    framebufferResized_ = false;
+    swapchain_.recreate(); // leaves the device idle
+    frames_.onSwapchainRecreated(swapchain_.imageCount());
+}
+
 void Renderer::recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
                                    const Scene& scene, RenderMode mode) {
     VkCommandBufferBeginInfo begin{};
@@ -74,7 +80,7 @@ void Renderer::drawFrame(const FrameView& view, const Scene& scene, RenderMode m
     VkResult acquire = vkAcquireNextImageKHR(device_.handle(), swapchain_.handle(), UINT64_MAX,
                                              frames_.imageAvailable(currentFrame_),
                                              VK_NULL_HANDLE, &imageIndex);
-    if (acquire == VK_ERROR_OUT_OF_DATE_KHR) { swapchain_.recreate(); return; }
+    if (acquire == VK_ERROR_OUT_OF_DATE_KHR) { recreateSwapchain(); return; }
     if (acquire != VK_SUCCESS && acquire != VK_SUBOPTIMAL_KHR)
         throw std::runtime_error("vkAcquireNextImageKHR failed");
 
@@ -118,8 +124,7 @@ void Renderer::drawFrame(const FrameView& view, const Scene& scene, RenderMode m
 
     VkResult result = vkQueuePresentKHR(device_.presentQueue(), &present);
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR || framebufferResized_) {
-        framebufferResized_ = false;
-        swapchain_.recreate();
+        recreateSwapchain();
     } else if (result != VK_SUCCESS) {
         throw std::runtime_error("vkQueuePresentKHR failed");
     }

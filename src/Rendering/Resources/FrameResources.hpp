@@ -25,7 +25,14 @@ public:
     void waitForFrame(uint32_t frame) const;
     void resetFrame(uint32_t frame) const;
 
+    // Matches the per-image semaphores to a recreated swapchain. The device must
+    // be idle: a pending present may still wait on the old semaphores.
+    void onSwapchainRecreated(uint32_t swapImageCount);
+
 private:
+    void createRenderFinishedSemaphores(uint32_t swapImageCount);
+    void destroyRenderFinishedSemaphores();
+
     const VulkanDevice& device_;
 
     std::vector<VkCommandBuffer> commandBuffers_;

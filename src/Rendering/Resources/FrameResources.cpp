@@ -28,18 +28,35 @@ FrameResources::FrameResources(const VulkanDevice& device, uint32_t swapImageCou
         check(vkCreateFence(dev, &fi, nullptr, &inFlightFences_[i]), "inFlight fence");
     }
 
-    // One "render finished" semaphore per swap image: presentation waits on the
-    // semaphore tied to the image, not to the frame slot.
-    renderFinished_.resize(swapImageCount);
-    for (uint32_t i = 0; i < swapImageCount; ++i)
-        check(vkCreateSemaphore(dev, &si, nullptr, &renderFinished_[i]), "renderFinished semaphore");
+    createRenderFinishedSemaphores(swapImageCount);
 }
 
 FrameResources::~FrameResources() {
     VkDevice dev = device_.handle();
     for (auto s : imageAvailable_) vkDestroySemaphore(dev, s, nullptr);
-    for (auto s : renderFinished_) vkDestroySemaphore(dev, s, nullptr);
+    destroyRenderFinishedSemaphores();
     for (auto f : inFlightFences_) vkDestroyFence(dev, f, nullptr);
+}
+
+void FrameResources::onSwapchainRecreated(uint32_t swapImageCount) {
+    if (swapImageCount == renderFinished_.size()) return;
+    destroyRenderFinishedSemaphores();
+    createRenderFinishedSemaphores(swapImageCount);
+}
+
+// One "render finished" semaphore per swap image: presentation waits on the
+// semaphore tied to the image, not to the frame slot.
+void FrameResources::createRenderFinishedSemaphores(uint32_t swapImageCount) {
+    VkSemaphoreCreateInfo si{};
+    si.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+    renderFinished_.resize(swapImageCount, VK_NULL_HANDLE);
+    for (auto& s : renderFinished_)
+        check(vkCreateSemaphore(device_.handle(), &si, nullptr, &s), "renderFinished semaphore");
+}
+
+void FrameResources::destroyRenderFinishedSemaphores() {
+    for (auto s : renderFinished_) vkDestroySemaphore(device_.handle(), s, nullptr);
+    renderFinished_.clear();
 }
 
 void FrameResources::waitForFrame(uint32_t frame) const {
