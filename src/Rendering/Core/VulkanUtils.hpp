@@ -5,6 +5,7 @@
 #include "AssetPaths.hpp"
 
 #include <vulkan/vulkan.h>
+#include <cstdint>
 #include <vector>
 #include <string>
 #include <stdexcept>
@@ -12,6 +13,10 @@
 #include <filesystem>
 
 namespace vkutil {
+
+// The Vulkan version the engine is written against. A GPU must support it, and
+// the instance and every library that asks (ImGui) must be told the same one.
+inline constexpr uint32_t kApiVersion = VK_API_VERSION_1_3;
 
 inline const std::vector<const char*> kValidationLayers = { "VK_LAYER_KHRONOS_validation" };
 inline const std::vector<const char*> kDeviceExtensions = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };

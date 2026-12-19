@@ -49,7 +49,7 @@ The engine builds and runs on **Windows** and **Linux** from the same sources.
 | **vcpkg**        | Provides GLFW and GLM                                | expected at `C:\Tools\vcpkg`            | not used                         |
 | **zenity**       | File dialog for "Import OBJ model"                   | not used                                | `zenity`                         |
 
-You also need a graphics driver with Vulkan support. Debug builds do not start without the
+You also need a graphics driver with Vulkan 1.3 support. Debug builds do not start without the
 validation layers.
 
 ---

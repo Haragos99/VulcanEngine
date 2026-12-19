@@ -85,6 +85,42 @@ bool supportsDeviceExtensions(VkPhysicalDevice gpu) {
     return missing.empty();
 }
 
+// The feature structs the engine queries and enables, chained through pNext.
+// The chain points into itself, so it cannot be copied.
+struct DeviceFeatures {
+    VkPhysicalDeviceFeatures2        core{};
+    VkPhysicalDeviceVulkan13Features v13{};
+
+    DeviceFeatures() {
+        core.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        core.pNext = &v13;
+        v13.sType  = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    }
+    DeviceFeatures(const DeviceFeatures&)            = delete;
+    DeviceFeatures& operator=(const DeviceFeatures&) = delete;
+};
+
+// Names everything the GPU lacks; empty means it can run the engine.
+std::string findMissingSupport(VkPhysicalDevice gpu, const VkPhysicalDeviceProperties& props) {
+    // The 1.3 feature struct may only be queried on a 1.3 device.
+    if (props.apiVersion < kApiVersion) return "Vulkan 1.3";
+
+    DeviceFeatures supported;
+    vkGetPhysicalDeviceFeatures2(gpu, &supported.core);
+
+    std::string missing;
+    const auto require = [&missing](VkBool32 has, const char* name) {
+        if (has) return;
+        if (!missing.empty()) missing += ", ";
+        missing += name;
+    };
+    require(supported.core.features.fillModeNonSolid, "fillModeNonSolid");
+    require(supported.v13.dynamicRendering, "dynamicRendering");
+    require(supported.v13.synchronization2, "synchronization2");
+    require(supportsDeviceExtensions(gpu), VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+    return missing;
+}
+
 // Higher wins: NVIDIA first, then any discrete GPU, then whatever is left.
 int scoreDevice(const VkPhysicalDeviceProperties& props) {
     int score = 0;
@@ -140,7 +176,7 @@ void VulkanDevice::createInstance() {
     app.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
     app.pEngineName        = "Vulcan";
     app.engineVersion      = VK_MAKE_VERSION(1, 0, 0);
-    app.apiVersion         = VK_API_VERSION_1_2;
+    app.apiVersion         = kApiVersion;
 
     uint32_t glfwCount = 0;
     const char** glfwExt = glfwGetRequiredInstanceExtensions(&glfwCount);
@@ -214,9 +250,13 @@ void VulkanDevice::pickPhysicalDevice() {
         vkGetPhysicalDeviceProperties(gpu, &props);
 
         const auto families = findQueueFamilies(gpu, surface_);
-        const bool usable   = families && supportsDeviceExtensions(gpu);
-        std::cout << "[Vulkan] Found GPU: " << props.deviceName
-                  << (usable ? "" : " (unsuitable)") << std::endl;
+        std::string missing = findMissingSupport(gpu, props);
+        if (!families) missing += missing.empty() ? "a present queue" : ", a present queue";
+
+        const bool usable = missing.empty();
+        std::cout << "[Vulkan] Found GPU: " << props.deviceName;
+        if (!usable) std::cout << " (unsuitable, lacks " << missing << ")";
+        std::cout << std::endl;
         if (!usable || scoreDevice(props) <= bestScore) continue;
 
         bestScore       = scoreDevice(props);
@@ -249,15 +289,18 @@ void VulkanDevice::createLogicalDevice() {
         queueInfos.push_back(q);
     }
 
-    // fillModeNonSolid is required to rasterize wireframe (RenderMode).
-    VkPhysicalDeviceFeatures features{};
-    features.fillModeNonSolid = VK_TRUE;
+    // Supported is not the same as enabled: using a feature left off here is a
+    // validation error. pickPhysicalDevice already checked each one.
+    DeviceFeatures features;
+    features.core.features.fillModeNonSolid = VK_TRUE; // wireframe (RenderMode)
+    features.v13.dynamicRendering           = VK_TRUE; // rendering without render passes
+    features.v13.synchronization2           = VK_TRUE; // clearer barriers and submits
 
     VkDeviceCreateInfo ci{};
     ci.sType                   = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     ci.queueCreateInfoCount    = static_cast<uint32_t>(queueInfos.size());
     ci.pQueueCreateInfos       = queueInfos.data();
-    ci.pEnabledFeatures        = &features;
+    ci.pNext                   = &features.core; // replaces pEnabledFeatures
     ci.enabledExtensionCount   = static_cast<uint32_t>(kDeviceExtensions.size());
     ci.ppEnabledExtensionNames = kDeviceExtensions.data();
 

@@ -1,5 +1,6 @@
 #include "UIPanel.hpp"
 #include "IRenderBackend.hpp"
+#include "VulkanUtils.hpp"
 #include "SceneObject.hpp"
 
 #include "imgui.h"
@@ -28,7 +29,7 @@ void UIPanel::Init(GLFWwindow* win, const IRenderBackend& backend) {
     ImGui_ImplGlfw_InitForVulkan(window, true);
 
     ImGui_ImplVulkan_InitInfo init{};
-    init.ApiVersion                   = VK_API_VERSION_1_2;
+    init.ApiVersion                   = vkutil::kApiVersion;
     init.Instance                     = backend.instance();
     init.PhysicalDevice               = backend.physicalDevice();
     init.Device                       = backend.device();
