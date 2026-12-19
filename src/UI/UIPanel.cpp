@@ -6,13 +6,8 @@
 #include "backends/imgui_impl_glfw.h"
 #include "backends/imgui_impl_vulkan.h"
 
+#include <optional>
 #include <stdexcept>
-
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <commdlg.h>
-#endif
 
 UIPanel::~UIPanel() {
     Shutdown();
@@ -100,8 +95,11 @@ void UIPanel::DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sce
         renderModeChangeRequested = true;
 
     ImGui::Spacing();
+    ImGui::BeginDisabled(modelDialog.isOpen());
     if (ImGui::Button("Import OBJ model"))
-        OpenModelDialog();
+        modelDialog.open();
+    ImGui::EndDisabled();
+    PollModelDialog();
 
     if (!selectedModelPath.empty()) {
         ImGui::SameLine();
@@ -111,6 +109,8 @@ void UIPanel::DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sce
         ImGui::SameLine();
         ImGui::TextDisabled("No file selected");
     }
+    if (!modelDialog.error().empty())
+        ImGui::TextWrapped("%s", modelDialog.error().c_str());
 
     ImGui::Spacing();
     ImGui::Text("Scene objects");
@@ -157,23 +157,13 @@ void UIPanel::DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sce
         ImGui::ShowDemoWindow(&showDemoWindow);
 }
 
-void UIPanel::OpenModelDialog() {
-#ifdef _WIN32
-    OPENFILENAMEA ofn = {};
-    char fileBuffer[MAX_PATH] = "";
-    ofn.lStructSize  = sizeof(ofn);
-    ofn.hwndOwner    = nullptr;
-    ofn.lpstrFile    = fileBuffer;
-    ofn.nMaxFile     = MAX_PATH;
-    ofn.lpstrFilter  = "Wavefront OBJ (*.obj)\0*.obj\0All Files\0*.*\0";
-    ofn.nFilterIndex = 1;
-    ofn.Flags        = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
-    if (GetOpenFileNameA(&ofn)) {
-        selectedModelPath = fileBuffer;
-        if (importModelCallback)
-            importModelCallback(selectedModelPath);
-    }
-#endif
+void UIPanel::PollModelDialog() {
+    const std::optional<std::string> path = modelDialog.poll();
+    if (!path)
+        return;
+    selectedModelPath = *path;
+    if (importModelCallback)
+        importModelCallback(selectedModelPath);
 }
 
 void UIPanel::EndFrame() {

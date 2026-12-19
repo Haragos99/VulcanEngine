@@ -11,6 +11,7 @@
 #include <vector>
 #include <vulkan/vulkan.h>
 
+#include "FileDialog.hpp"
 #include "GizmoMode.hpp"
 
 struct GLFWwindow;
@@ -53,7 +54,8 @@ public:
     bool WantCaptureKeyboard() const;
 
 private:
-    void OpenModelDialog();
+    // Imports the model once the user has picked one.
+    void PollModelDialog();
 
     // Max simultaneous ImGui textures; the backend sizes its pool from this.
     static constexpr uint32_t kDescriptorPoolSize = 64;
@@ -67,6 +69,7 @@ private:
     bool        renderModeChangeRequested = false;
     int         selectedSceneObjectIndex  = -1;
     GizmoMode   gizmoMode                 = GizmoMode::Move;
+    FileDialog  modelDialog;
     std::string selectedModelPath;
     ImportModelCallback importModelCallback;
 };
