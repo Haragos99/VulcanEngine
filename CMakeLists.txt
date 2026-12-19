@@ -15,7 +15,7 @@ if(NOT EXISTS ${IMGUI_DIR}/imgui.cpp)
     message(FATAL_ERROR "Dear ImGui not found at ${IMGUI_DIR}. Run: git submodule update --init --recursive (or clone ocornut/imgui into External/imgui).")
 endif()
 
-set(IMGUI_SOURCES
+add_library(imgui STATIC
     ${IMGUI_DIR}/imgui.cpp
     ${IMGUI_DIR}/imgui_draw.cpp
     ${IMGUI_DIR}/imgui_tables.cpp
@@ -24,68 +24,8 @@ set(IMGUI_SOURCES
     ${IMGUI_DIR}/backends/imgui_impl_glfw.cpp
     ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp
 )
-
-add_executable(VulcanEngine
-    src/App/main.cpp
-    src/App/Engine.cpp
-    src/App/WindowApp.cpp
-    src/App/CameraController.cpp
-
-    src/Rendering/Core/DebugUtils.cpp
-    src/Rendering/Core/VulkanDevice.cpp
-    src/Rendering/Core/Swapchain.cpp
-
-    src/Rendering/Resources/TextureDescriptorPool.cpp
-    src/Rendering/Resources/CameraUniformBuffer.cpp
-    src/Rendering/Resources/ScenePipelineLayout.cpp
-    src/Rendering/Resources/FrameResources.cpp
-    src/Rendering/Resources/ShaderLibrary.cpp
-    src/Rendering/Resources/RenderContext.cpp
-    src/Rendering/Resources/Texture.cpp
-    src/Rendering/Resources/Shader.cpp
-
-    src/Passes/SkyboxRenderer.cpp
-    src/Passes/SceneObjectRenderer.cpp
-    src/Passes/RaytraceRenderer.cpp
-
-    src/Passes/Renderer.cpp
-
-    src/Scene/Scene.cpp
-    src/Scene/Objects/SceneObject.cpp
-    src/Scene/Objects/Cube.cpp
-    src/Scene/Objects/Sphere.cpp
-    src/Scene/Objects/Plane.cpp
-    src/Scene/Objects/MeshModel.cpp
-    src/Scene/Loaders/ObjLoader.cpp
-    src/Scene/Factory/SceneObjectFactory.cpp
-    src/Scene/Factory/DefaultSceneBuilder.cpp
-    src/Scene/Factory/ModelImporter.cpp
-
-    src/UI/UIPanel.cpp
-
-    ${IMGUI_SOURCES}
-)
-
-target_include_directories(VulcanEngine PRIVATE
-    src/App
-    src/Core
-    src/Rendering
-    src/Rendering/Core
-    src/Rendering/Resources
-    src/Passes
-    src/Scene
-    src/Scene/Objects
-    src/Scene/Loaders
-    src/Scene/Factory
-    src/UI
-    ${IMGUI_DIR}
-    ${IMGUI_DIR}/backends
-)
-target_link_libraries(VulcanEngine PRIVATE
-    Vulkan::Vulkan
-    glfw
-    glm::glm
-)
+target_include_directories(imgui PUBLIC ${IMGUI_DIR})
+target_link_libraries(imgui PUBLIC Vulkan::Vulkan glfw)
 
 # --- Shader compilation (GLSL -> SPIR-V) ---
 find_program(GLSLC_EXECUTABLE
@@ -125,10 +65,26 @@ foreach(shader ${SHADER_SOURCES})
 endforeach()
 
 add_custom_target(Shaders DEPENDS ${SPV_FILES})
-add_dependencies(VulcanEngine Shaders)
 
-# Copy compiled shaders next to the executable so it can find them at runtime.
-add_custom_command(TARGET VulcanEngine POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:VulcanEngine>/shaders
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${SHADER_OUTPUT_DIR} $<TARGET_FILE_DIR:VulcanEngine>/shaders
-)
+# --- Engine libraries ---
+# Each library may only include headers of the libraries it links, and links only
+# downwards:
+#
+#   Core <- ModelIO, Rendering <- Scene <- Passes <- UI <- VulcanEngine (App)
+#
+# PUBLIC: our headers include theirs, so whoever links us needs them too.
+# PRIVATE: only our .cpp files use them.
+
+# CMake accepts cycles between static libraries unless told otherwise.
+set_property(GLOBAL PROPERTY GLOBAL_DEPENDS_NO_CYCLES ON)
+
+# Keep the executable at the top of the build tree.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+
+add_subdirectory(src/Core)
+add_subdirectory(src/ModelIO)
+add_subdirectory(src/Rendering)
+add_subdirectory(src/Scene)
+add_subdirectory(src/Passes)
+add_subdirectory(src/UI)
+add_subdirectory(src/App)
