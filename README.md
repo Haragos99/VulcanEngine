@@ -27,10 +27,10 @@ Everything below is what the project needs to build and run, and why.
 | ------------------- | ------------------- | ---------------------------------------------------- | ----------------------------- |
 | **Vulkan SDK**      | 1.4.350.0           | Vulkan headers, loader, validation layers, `glslc`   | `winget install KhronosGroup.VulkanSDK` |
 | **CMake**           | 4.4.1               | Build system generator                               | `winget install Kitware.CMake` |
-| **GLFW**            | 3.4                 | Cross-platform window + keyboard/mouse input         | `vcpkg install glfw3:x64-windows` |
-| **GLM**             | 1.0.1               | Vector/matrix math                                   | `vcpkg install glm:x64-windows` |
+| **GLFW**            | 3.4                 | Cross-platform window + keyboard/mouse input         | automatic, from `vcpkg.json` |
+| **GLM**             | 1.0.2               | Vector/matrix math                                   | automatic, from `vcpkg.json` |
 | **MSVC / VS 2022**  | (existing)          | C++17 compiler                                        | Visual Studio (already present) |
-| **vcpkg**           | (existing)          | C++ package manager for GLFW/GLM                     | already at `C:\Tool\vcpkg`    |
+| **vcpkg**           | (existing)          | C++ package manager for GLFW/GLM                     | already at `C:\Tools\vcpkg`   |
 
 > `glslc` (from the Vulkan SDK) compiles the GLSL shaders in `shaders/` to SPIR-V at build time.
 
@@ -38,11 +38,14 @@ Everything below is what the project needs to build and run, and why.
 
 ## Build
 
-From the project root (`c:\Work\Vulcan`):
+From the project root:
 
 ```powershell
+# Fetch Dear ImGui (pinned submodule in External/imgui)
+git submodule update --init
+
 # Configure (uses the vcpkg toolchain; CMake auto-selects the installed VS generator)
-cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=C:/Tool/vcpkg/scripts/buildsystems/vcpkg.cmake
+cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=C:/Tools/vcpkg/scripts/buildsystems/vcpkg.cmake
 
 # Build (Debug)
 cmake --build build --config Debug
