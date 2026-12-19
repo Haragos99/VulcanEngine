@@ -103,8 +103,8 @@ void RaytraceRenderer::createDescriptors() {
 
 void RaytraceRenderer::createPipeline(VkRenderPass renderPass) {
     VkDevice dev = device_.handle();
-    VkShaderModule vert = device_.createShaderModule(readFile("rt.vert.spv"));
-    VkShaderModule frag = device_.createShaderModule(readFile("rt.frag.spv"));
+    VkShaderModule vert = device_.createShaderModule(readShader("rt.vert.spv"));
+    VkShaderModule frag = device_.createShaderModule(readShader("rt.frag.spv"));
 
     VkPipelineShaderStageCreateInfo vs{};
     vs.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;

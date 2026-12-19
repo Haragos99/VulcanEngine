@@ -14,7 +14,7 @@ Shader::~Shader() {
 }
 
 VkShaderModule Shader::createModule(const std::string& spvFile) const {
-    auto code = readFile(spvFile);
+    auto code = readShader(spvFile);
     VkShaderModuleCreateInfo ci{};
     ci.sType    = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
     ci.codeSize = code.size();

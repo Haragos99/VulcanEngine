@@ -2,6 +2,8 @@
 // -----------------------------------------------------------------------------
 // Small Vulkan helpers shared across the Graphics translation units.
 // -----------------------------------------------------------------------------
+#include "AssetPaths.hpp"
+
 #include <vulkan/vulkan.h>
 #include <vector>
 #include <string>
@@ -25,25 +27,17 @@ inline void check(VkResult r, const char* what) {
         throw std::runtime_error(std::string("Vulkan error in ") + what);
 }
 
-// Read a whole binary file, trying a few base directories so the app runs both
-// from the build folder and from next to the executable.
-inline std::vector<char> readFile(const std::string& name) {
-    namespace fs = std::filesystem;
-    const std::vector<fs::path> candidates = {
-        fs::path(name),
-        fs::path("shaders") / fs::path(name).filename(),
-        fs::path("..") / name,
-    };
-    for (const auto& p : candidates) {
-        std::ifstream file(p, std::ios::ate | std::ios::binary);
-        if (!file.is_open()) continue;
-        size_t size = static_cast<size_t>(file.tellg());
-        std::vector<char> buffer(size);
-        file.seekg(0);
-        file.read(buffer.data(), size);
-        return buffer;
-    }
-    throw std::runtime_error("Failed to open shader file: " + name);
+// Reads a compiled shader by file name, e.g. "mesh.vert.spv".
+inline std::vector<char> readShader(const std::string& name) {
+    const std::filesystem::path path = AssetPaths::shader(name);
+    std::ifstream file(path, std::ios::ate | std::ios::binary);
+    if (!file.is_open())
+        throw std::runtime_error("Failed to open shader \"" + name +
+                                 "\" in the shaders folder next to the executable");
+    std::vector<char> buffer(static_cast<size_t>(file.tellg()));
+    file.seekg(0);
+    file.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+    return buffer;
 }
 
 inline VkResult CreateDebugUtilsMessengerEXT(VkInstance instance,

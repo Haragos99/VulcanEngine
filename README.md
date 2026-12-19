@@ -66,6 +66,8 @@ cmake --build --preset debug
 
 The executable looks for compiled shaders in a `shaders/` folder next to it; the build copies
 them there automatically.
+Textures and models are read from `resources/`, found by searching upward from
+the executable, so the program can be started from any folder.
 
 ---
 

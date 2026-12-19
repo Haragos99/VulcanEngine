@@ -21,8 +21,8 @@ SkyboxRenderer::~SkyboxRenderer() {
 }
 
 void SkyboxRenderer::createPipeline(VkRenderPass renderPass, VkPipelineLayout pipelineLayout) {
-    VkShaderModule vert = device_.createShaderModule(readFile("skybox.vert.spv"));
-    VkShaderModule frag = device_.createShaderModule(readFile("skybox.frag.spv"));
+    VkShaderModule vert = device_.createShaderModule(readShader("skybox.vert.spv"));
+    VkShaderModule frag = device_.createShaderModule(readShader("skybox.frag.spv"));
 
     VkPipelineShaderStageCreateInfo vs{};
     vs.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
