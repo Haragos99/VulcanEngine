@@ -11,6 +11,7 @@
 #include <vector>
 #include <vulkan/vulkan.h>
 
+#include "FileDialog.hpp"
 #include "GizmoMode.hpp"
 
 struct GLFWwindow;
@@ -31,6 +32,9 @@ public:
     void BeginFrame();
     // Builds the control panel.
     void DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sceneObjects);
+    // Call once per frame AFTER all ImGui::* calls, even if the frame ends up not
+    // being drawn: ImGui requires every BeginFrame() to be closed.
+    void EndFrame();
     // Records ImGui draw data into the given command buffer (inside the pass).
     void Render(VkCommandBuffer cmd);
 
@@ -50,7 +54,8 @@ public:
     bool WantCaptureKeyboard() const;
 
 private:
-    void OpenModelDialog();
+    // Imports the model once the user has picked one.
+    void PollModelDialog();
 
     // Max simultaneous ImGui textures; the backend sizes its pool from this.
     static constexpr uint32_t kDescriptorPoolSize = 64;
@@ -64,6 +69,7 @@ private:
     bool        renderModeChangeRequested = false;
     int         selectedSceneObjectIndex  = -1;
     GizmoMode   gizmoMode                 = GizmoMode::Move;
+    FileDialog  modelDialog;
     std::string selectedModelPath;
     ImportModelCallback importModelCallback;
 };

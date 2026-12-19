@@ -1,5 +1,6 @@
 # ImGui control panel. Reaches the renderer only through IRenderBackend.
 add_library(UI STATIC
+    FileDialog.cpp
     UIPanel.cpp
 )
 target_include_directories(UI PUBLIC

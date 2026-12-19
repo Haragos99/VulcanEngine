@@ -1,0 +1,92 @@
+# Builds Debug and Release on Windows and Linux. Compile check only: the hosted
+# runners have no GPU, so the engine is not started.
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to the same branch replaces the build still running for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.config }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [debug, release]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ cmake make libvulkan-dev libglfw3-dev libglm-dev glslc
+
+      - name: Configure
+        run: cmake --preset linux-${{ matrix.config }}
+
+      - name: Build
+        run: cmake --build --preset linux-${{ matrix.config }} --parallel
+
+  windows:
+    name: Windows ${{ matrix.config }}
+    runs-on: windows-2022 # Visual Studio 2022
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [debug, release]
+    env:
+      # Update both together; the hash is published at
+      # https://sdk.lunarg.com/sdk/sha/<version>/windows/<installer>.txt
+      VULKAN_VERSION: 1.4.350.0
+      VULKAN_SHA256: 855b27ba05d2d8119c5114c5d4ff870ca38f2c632b11e1bb9923b9b7e6ecfe7b
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Install the Vulkan SDK
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = "vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          $installer = Join-Path $env:RUNNER_TEMP $file
+          curl.exe -fsSL --retry 3 -o $installer "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/$file"
+          if ($LASTEXITCODE -ne 0) { throw "Vulkan SDK download failed" }
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $env:VULKAN_SHA256) {
+              throw "Vulkan SDK checksum mismatch"
+          }
+          $setup = Start-Process $installer -Wait -PassThru -ArgumentList `
+              '--accept-licenses', '--default-answer', '--confirm-command', 'install'
+          if ($setup.ExitCode -ne 0) { throw "Vulkan SDK installer failed: $($setup.ExitCode)" }
+          "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_VERSION" >> $env:GITHUB_ENV
+
+      # vcpkg reads the package versions from this commit in its own repository.
+      - name: Fetch the vcpkg baseline
+        run: |
+          $baseline = (Get-Content vcpkg.json | ConvertFrom-Json).'builtin-baseline'
+          git -C $env:VCPKG_INSTALLATION_ROOT fetch --depth 1 origin $baseline
+
+      # The preset points at a local vcpkg folder; use the runner's copy instead.
+      - name: Configure
+        run: cmake --preset windows-vcpkg "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.config }} --parallel
+
+      - name: Check that the shaders are next to the executable
+        run: |
+          if (-not (Test-Path build/${{ matrix.config }}/VulcanEngine.exe)) { throw "VulcanEngine.exe is missing" }
+          if (-not (Test-Path build/${{ matrix.config }}/shaders/mesh.vert.spv)) { throw "Compiled shaders are missing" }

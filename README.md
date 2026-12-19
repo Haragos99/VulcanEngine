@@ -35,48 +35,65 @@ Core <- ModelIO, Rendering <- Scene <- Passes <- UI <- App
 
 ## Dependencies
 
-Everything below is what the project needs to build and run, and why.
+The engine builds and runs on **Windows** and **Linux** from the same sources.
 
-| Dependency          | Version (installed) | Purpose                                              | How it was installed          |
-| ------------------- | ------------------- | ---------------------------------------------------- | ----------------------------- |
-| **Vulkan SDK**      | 1.4.350.0           | Vulkan headers, loader, validation layers, `glslc`   | `winget install KhronosGroup.VulkanSDK` |
-| **CMake**           | 4.4.1               | Build system generator                               | `winget install Kitware.CMake` |
-| **GLFW**            | 3.4                 | Cross-platform window + keyboard/mouse input         | automatic, from `vcpkg.json` |
-| **GLM**             | 1.0.2               | Vector/matrix math                                   | automatic, from `vcpkg.json` |
-| **MSVC / VS 2022**  | (existing)          | C++17 compiler                                        | Visual Studio (already present) |
-| **vcpkg**           | (existing)          | C++ package manager for GLFW/GLM                     | already at `C:\Tools\vcpkg`   |
+| Dependency       | Purpose                                              | Windows                                 | Linux (Ubuntu package)           |
+| ---------------- | ---------------------------------------------------- | --------------------------------------- | -------------------------------- |
+| **C++17 compiler** | Builds the engine                                  | Visual Studio 2022 (MSVC)               | `g++`                            |
+| **CMake** 3.20+  | Build system generator                               | `winget install Kitware.CMake`          | `cmake`, `make`                  |
+| **Vulkan**       | Headers, loader, validation layers                   | `winget install KhronosGroup.VulkanSDK` | `libvulkan-dev`, `vulkan-validationlayers` |
+| **glslc**        | Compiles `shaders/` to SPIR-V at build time          | part of the Vulkan SDK                  | `glslc`                          |
+| **GLFW**         | Window + keyboard/mouse input                        | automatic, from `vcpkg.json`            | `libglfw3-dev`                   |
+| **GLM**          | Vector/matrix math                                   | automatic, from `vcpkg.json`            | `libglm-dev`                     |
+| **Dear ImGui**   | Control panel                                        | git submodule                           | git submodule                    |
+| **vcpkg**        | Provides GLFW and GLM                                | expected at `C:\Tools\vcpkg`            | not used                         |
+| **zenity**       | File dialog for "Import OBJ model"                   | not used                                | `zenity`                         |
 
-> `glslc` (from the Vulkan SDK) compiles the GLSL shaders in `shaders/` to SPIR-V at build time.
+You also need a graphics driver with Vulkan support. Debug builds do not start without the
+validation layers.
 
 ---
 
-## Build
+## Build and run
 
-From the project root:
+First fetch Dear ImGui (pinned submodule in `External/imgui`), on either platform:
 
-```powershell
-# Fetch Dear ImGui (pinned submodule in External/imgui)
+```shell
 git submodule update --init
-
-# Configure (uses the vcpkg toolchain; CMake auto-selects the installed VS generator)
-cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE=C:/Tools/vcpkg/scripts/buildsystems/vcpkg.cmake
-
-# Build (Debug)
-cmake --build build --config Debug
 ```
 
-Or, using the provided preset:
+### Windows
 
 ```powershell
 cmake --preset windows-vcpkg
-cmake --build --preset debug
+cmake --build --preset debug      # or: release
+.\build\Debug\VulcanEngine.exe     # or: .\build\Release\VulcanEngine.exe
 ```
 
-## Run
+If vcpkg is not in `C:\Tools\vcpkg`, pass its location when configuring:
 
 ```powershell
-.\build\Debug\VulcanEngine.exe
+cmake --preset windows-vcpkg -DCMAKE_TOOLCHAIN_FILE=<vcpkg folder>/scripts/buildsystems/vcpkg.cmake
 ```
+
+### Linux
+
+Tested on Ubuntu 24.10 with GCC 14. Install the dependencies once:
+
+```bash
+sudo apt install g++ cmake make libvulkan-dev vulkan-validationlayers glslc \
+    libglfw3-dev libglm-dev zenity
+```
+
+Then build and run:
+
+```bash
+cmake --preset linux-debug            # or: linux-release
+cmake --build --preset linux-debug --parallel
+./out/linux-debug/VulcanEngine
+```
+
+### Runtime files
 
 The executable looks for compiled shaders in a `shaders/` folder next to it; the build copies
 them there automatically.
