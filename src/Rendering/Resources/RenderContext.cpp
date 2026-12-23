@@ -1,5 +1,6 @@
 #include "RenderContext.hpp"
 #include "Shader.hpp"
+#include "Sync.hpp"
 #include "Texture.hpp"
 #include "TextureDescriptorPool.hpp"
 #include "VulkanDevice.hpp"
@@ -54,11 +55,7 @@ VkCommandBuffer RenderContext::beginSingleTime() const {
 
 void RenderContext::endSingleTime(VkCommandBuffer cmd) const {
     vkEndCommandBuffer(cmd);
-    VkSubmitInfo submit{};
-    submit.sType              = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers    = &cmd;
-    vkQueueSubmit(device_.graphicsQueue(), 1, &submit, VK_NULL_HANDLE);
+    vksync::submit(device_.graphicsQueue(), cmd);
     vkQueueWaitIdle(device_.graphicsQueue());
     vkFreeCommandBuffers(device_.handle(), device_.commandPool(), 1, &cmd);
 }
@@ -83,6 +80,11 @@ void RenderContext::uploadDeviceLocal(const void* data, VkDeviceSize size, VkBuf
     VkBufferCopy region{};
     region.size = size;
     vkCmdCopyBuffer(cmd, staging, buffer, 1, &region);
+    // Make the copied data visible to the draws that read it as vertices or indices.
+    vksync::recordMemoryBarrier(cmd,
+        VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT,
+        VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT);
     endSingleTime(cmd);
 
     vkDestroyBuffer(device_.handle(), staging, nullptr);

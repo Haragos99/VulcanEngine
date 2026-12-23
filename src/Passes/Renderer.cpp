@@ -2,32 +2,13 @@
 
 #include "DebugUtils.hpp"
 #include "Scene.hpp"
+#include "Sync.hpp"
 #include "VulkanUtils.hpp"
 
 #include <array>
 #include <stdexcept>
 
 using namespace vkutil;
-
-namespace {
-VkImageMemoryBarrier2 imageBarrier(VkImage image, VkImageAspectFlags aspect) {
-    VkImageMemoryBarrier2 b{};
-    b.sType               = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-    b.image               = image;
-    b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    b.subresourceRange    = {aspect, 0, 1, 0, 1};
-    return b;
-}
-
-void recordBarriers(VkCommandBuffer cmd, const VkImageMemoryBarrier2* barriers, uint32_t count) {
-    VkDependencyInfo info{};
-    info.sType                   = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-    info.imageMemoryBarrierCount = count;
-    info.pImageMemoryBarriers    = barriers;
-    vkCmdPipelineBarrier2(cmd, &info);
-}
-} // namespace
 
 Renderer::Renderer(GLFWwindow* window)
     : device_(window),
@@ -59,7 +40,7 @@ void Renderer::beginRendering(VkCommandBuffer cmd, uint32_t imageIndex) const {
     // The submit waits for the acquired image at COLOR_ATTACHMENT_OUTPUT. Starting
     // from the same stage makes the layout change happen after that wait.
     VkImageMemoryBarrier2& color = barriers[0];
-    color = imageBarrier(swapchain_.image(imageIndex), VK_IMAGE_ASPECT_COLOR_BIT);
+    color = vksync::imageBarrier(swapchain_.image(imageIndex), VK_IMAGE_ASPECT_COLOR_BIT);
     color.oldLayout     = VK_IMAGE_LAYOUT_UNDEFINED;
     color.newLayout     = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     color.srcStageMask  = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -71,7 +52,7 @@ void Renderer::beginRendering(VkCommandBuffer cmd, uint32_t imageIndex) const {
     // The depth buffer is shared by all frames in flight, so clearing it must wait
     // for the previous frame's depth writes, which end in the late tests.
     VkImageMemoryBarrier2& depth = barriers[1];
-    depth = imageBarrier(swapchain_.depthImage(), VK_IMAGE_ASPECT_DEPTH_BIT);
+    depth = vksync::imageBarrier(swapchain_.depthImage(), VK_IMAGE_ASPECT_DEPTH_BIT);
     depth.oldLayout     = VK_IMAGE_LAYOUT_UNDEFINED;
     depth.newLayout     = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     depth.srcStageMask  = VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
@@ -80,7 +61,7 @@ void Renderer::beginRendering(VkCommandBuffer cmd, uint32_t imageIndex) const {
                           VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
     depth.dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
                           VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    recordBarriers(cmd, barriers.data(), static_cast<uint32_t>(barriers.size()));
+    vksync::recordBarriers(cmd, barriers.data(), static_cast<uint32_t>(barriers.size()));
 
     VkRenderingAttachmentInfo colorTarget{};
     colorTarget.sType            = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -113,15 +94,15 @@ void Renderer::endRendering(VkCommandBuffer cmd, uint32_t imageIndex) const {
 
     // Nothing in this command buffer uses the image after this, so there is no
     // destination stage: presentation waits on the render-finished semaphore.
-    VkImageMemoryBarrier2 present = imageBarrier(swapchain_.image(imageIndex),
-                                                 VK_IMAGE_ASPECT_COLOR_BIT);
+    VkImageMemoryBarrier2 present = vksync::imageBarrier(swapchain_.image(imageIndex),
+                                                         VK_IMAGE_ASPECT_COLOR_BIT);
     present.oldLayout     = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     present.newLayout     = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     present.srcStageMask  = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     present.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
     present.dstStageMask  = VK_PIPELINE_STAGE_2_NONE;
     present.dstAccessMask = VK_ACCESS_2_NONE;
-    recordBarriers(cmd, &present, 1);
+    vksync::recordBarriers(cmd, &present, 1);
 }
 
 void Renderer::recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
@@ -186,27 +167,22 @@ void Renderer::drawFrame(const FrameView& view, const Scene& scene, RenderMode m
     VkCommandBuffer cmd = frames_.commandBuffer(currentFrame_);
     recordCommandBuffer(cmd, imageIndex, scene, mode);
 
-    VkSemaphore waitSem[]   = {frames_.imageAvailable(currentFrame_)};
-    VkSemaphore signalSem[] = {frames_.renderFinished(imageIndex)};
-    VkPipelineStageFlags waitStages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-
-    VkSubmitInfo submit{};
-    submit.sType                = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.waitSemaphoreCount   = 1;
-    submit.pWaitSemaphores      = waitSem;
-    submit.pWaitDstStageMask    = waitStages;
-    submit.commandBufferCount   = 1;
-    submit.pCommandBuffers      = &cmd;
-    submit.signalSemaphoreCount = 1;
-    submit.pSignalSemaphores    = signalSem;
-    check(vkQueueSubmit(device_.graphicsQueue(), 1, &submit,
-                        frames_.inFlightFence(currentFrame_)), "vkQueueSubmit");
+    // Only color output needs the acquired image, so earlier stages may start
+    // before it is ready. The signal covers all commands, because the barrier to
+    // PRESENT_SRC has no destination stage a narrower signal could wait on.
+    VkSemaphore renderFinished = frames_.renderFinished(imageIndex);
+    const VkSemaphoreSubmitInfo wait   = vksync::semaphoreInfo(
+        frames_.imageAvailable(currentFrame_), VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT);
+    const VkSemaphoreSubmitInfo signal = vksync::semaphoreInfo(
+        renderFinished, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
+    vksync::submit(device_.graphicsQueue(), cmd, &wait, &signal,
+                   frames_.inFlightFence(currentFrame_));
 
     VkSwapchainKHR swapchains[] = {swapchain_.handle()};
     VkPresentInfoKHR present{};
     present.sType              = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     present.waitSemaphoreCount = 1;
-    present.pWaitSemaphores    = signalSem;
+    present.pWaitSemaphores    = &renderFinished;
     present.swapchainCount     = 1;
     present.pSwapchains        = swapchains;
     present.pImageIndices      = &imageIndex;

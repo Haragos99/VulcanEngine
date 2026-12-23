@@ -1,5 +1,6 @@
 #include "Texture.hpp"
 #include "DebugUtils.hpp"
+#include "Sync.hpp"
 #include "VulkanUtils.hpp"
 
 #include <array>
@@ -75,11 +76,7 @@ VkCommandBuffer Texture::beginSingleTime() const {
 
 void Texture::endSingleTime(VkCommandBuffer cmd) const {
     vkEndCommandBuffer(cmd);
-    VkSubmitInfo submit{};
-    submit.sType              = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers    = &cmd;
-    vkQueueSubmit(queue_, 1, &submit, VK_NULL_HANDLE);
+    vksync::submit(queue_, cmd);
     vkQueueWaitIdle(queue_);
     vkFreeCommandBuffers(device_, pool_, 1, &cmd);
 }
@@ -145,43 +142,30 @@ void Texture::createFromPixels(const void* pixels, uint32_t w, uint32_t h) {
     }
 
     // UNDEFINED -> TRANSFER_DST, copy, TRANSFER_DST -> SHADER_READ_ONLY.
-    auto transition = [&](VkImageLayout oldL, VkImageLayout newL,
-                          VkAccessFlags srcA, VkAccessFlags dstA,
-                          VkPipelineStageFlags srcS, VkPipelineStageFlags dstS) {
-        VkCommandBuffer cmd = beginSingleTime();
-        VkImageMemoryBarrier b{};
-        b.sType                           = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        b.oldLayout                       = oldL;
-        b.newLayout                       = newL;
-        b.srcQueueFamilyIndex             = VK_QUEUE_FAMILY_IGNORED;
-        b.dstQueueFamilyIndex             = VK_QUEUE_FAMILY_IGNORED;
-        b.image                           = image_;
-        b.subresourceRange.aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT;
-        b.subresourceRange.levelCount     = 1;
-        b.subresourceRange.layerCount     = 1;
-        b.srcAccessMask                   = srcA;
-        b.dstAccessMask                   = dstA;
-        vkCmdPipelineBarrier(cmd, srcS, dstS, 0, 0, nullptr, 0, nullptr, 1, &b);
-        endSingleTime(cmd);
-    };
+    VkCommandBuffer cmd = beginSingleTime();
+    VkImageMemoryBarrier2 barrier = vksync::imageBarrier(image_, VK_IMAGE_ASPECT_COLOR_BIT);
+    barrier.oldLayout     = VK_IMAGE_LAYOUT_UNDEFINED;
+    barrier.newLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.srcStageMask  = VK_PIPELINE_STAGE_2_NONE; // new image, nothing to wait for
+    barrier.srcAccessMask = VK_ACCESS_2_NONE;
+    barrier.dstStageMask  = VK_PIPELINE_STAGE_2_COPY_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    vksync::recordBarriers(cmd, &barrier, 1);
 
-    transition(VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-               0, VK_ACCESS_TRANSFER_WRITE_BIT,
-               VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+    VkBufferImageCopy region{};
+    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    region.imageSubresource.layerCount = 1;
+    region.imageExtent                 = {w, h, 1};
+    vkCmdCopyBufferToImage(cmd, staging, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
-    {
-        VkCommandBuffer cmd = beginSingleTime();
-        VkBufferImageCopy region{};
-        region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        region.imageSubresource.layerCount = 1;
-        region.imageExtent                 = {w, h, 1};
-        vkCmdCopyBufferToImage(cmd, staging, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-        endSingleTime(cmd);
-    }
-
-    transition(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-               VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT,
-               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    barrier.oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    barrier.newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    barrier.srcStageMask  = VK_PIPELINE_STAGE_2_COPY_BIT;
+    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    barrier.dstStageMask  = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    barrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+    vksync::recordBarriers(cmd, &barrier, 1);
+    endSingleTime(cmd);
 
     vkDestroyBuffer(device_, staging, nullptr);
     vkFreeMemory(device_, stagingMem, nullptr);
