@@ -122,7 +122,7 @@ the executable, so the program can be started from any folder.
 ## Architecture at a glance
 
 - **Instance / device / swapchain** — standard Vulkan bring-up with validation layers in Debug.
-- **Render pass** — one color + one depth attachment (true 3D depth testing).
+- **Dynamic rendering** — one color + one depth attachment (true 3D depth testing).
 - **Pipeline** — single graphics pipeline, dynamic viewport/scissor, `PushConstants` carry each
   object's model matrix and color tint; a per-frame uniform buffer carries `view`/`proj`.
 - **Texture** — an 8×8 procedural checkerboard uploaded via a staging buffer, sampled per-fragment.

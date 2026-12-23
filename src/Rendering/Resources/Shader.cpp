@@ -24,7 +24,7 @@ VkShaderModule Shader::createModule(const std::string& spvFile) const {
     return module;
 }
 
-void Shader::load(VkDevice device, VkRenderPass renderPass, VkPipelineLayout layout,
+void Shader::load(VkDevice device, const RenderTargetFormats& formats, VkPipelineLayout layout,
                   const std::string& vertSpv, const std::string& fragSpv) {
     device_ = device;
 
@@ -90,8 +90,10 @@ void Shader::load(VkDevice device, VkRenderPass renderPass, VkPipelineLayout lay
     dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamics.size());
     dynamicState.pDynamicStates    = dynamics.data();
 
+    const VkPipelineRenderingCreateInfo renderingInfo = formats.pipelineInfo();
     VkGraphicsPipelineCreateInfo pipeInfo{};
     pipeInfo.sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    pipeInfo.pNext               = &renderingInfo;
     pipeInfo.stageCount          = 2;
     pipeInfo.pStages             = stages;
     pipeInfo.pVertexInputState   = &vertexInput;
@@ -103,8 +105,6 @@ void Shader::load(VkDevice device, VkRenderPass renderPass, VkPipelineLayout lay
     pipeInfo.pColorBlendState    = &colorBlend;
     pipeInfo.pDynamicState       = &dynamicState;
     pipeInfo.layout              = layout;
-    pipeInfo.renderPass          = renderPass;
-    pipeInfo.subpass             = 0;
 
     raster.polygonMode = VK_POLYGON_MODE_FILL;
     check(vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pipeInfo, nullptr, &solidPipeline_),

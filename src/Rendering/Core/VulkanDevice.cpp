@@ -334,8 +334,8 @@ uint32_t VulkanDevice::findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags
 }
 
 VkFormat VulkanDevice::findDepthFormat() const {
-    const VkFormat candidates[] = {VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT,
-                                   VK_FORMAT_D24_UNORM_S8_UINT};
+    // Depth only, as nothing uses stencil. Vulkan guarantees one of these two.
+    const VkFormat candidates[] = {VK_FORMAT_D32_SFLOAT, VK_FORMAT_X8_D24_UNORM_PACK32};
     for (VkFormat f : candidates) {
         VkFormatProperties props{};
         vkGetPhysicalDeviceFormatProperties(physical_, f, &props);

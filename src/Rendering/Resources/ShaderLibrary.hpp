@@ -5,6 +5,8 @@
 // shader (e.g. the mesh shader used by imported models) needs no change here -
 // callers just ask for a different file pair (Open/Closed).
 // -----------------------------------------------------------------------------
+#include "RenderTargetFormats.hpp"
+
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -14,7 +16,7 @@ class Shader;
 
 class ShaderLibrary {
 public:
-    ShaderLibrary(VkDevice device, VkRenderPass renderPass, VkPipelineLayout layout);
+    ShaderLibrary(VkDevice device, const RenderTargetFormats& formats, VkPipelineLayout layout);
     ~ShaderLibrary();
 
     ShaderLibrary(const ShaderLibrary&)            = delete;
@@ -24,8 +26,8 @@ public:
 
 private:
     VkDevice         device_     = VK_NULL_HANDLE;
-    VkRenderPass     renderPass_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_     = VK_NULL_HANDLE;
+    RenderTargetFormats formats_;
 
     std::unordered_map<std::string, std::shared_ptr<Shader>> cache_;
 };

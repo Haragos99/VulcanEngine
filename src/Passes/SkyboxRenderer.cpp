@@ -8,11 +8,11 @@
 
 using namespace vkutil;
 
-SkyboxRenderer::SkyboxRenderer(const VulkanDevice& device, VkRenderPass renderPass,
+SkyboxRenderer::SkyboxRenderer(const VulkanDevice& device, const RenderTargetFormats& formats,
                                VkPipelineLayout pipelineLayout, RenderContext& context)
     : device_(device), context_(context) {
     mesh_ = context_.createMesh(Cube::buildGeometry(), "Sky cube");
-    createPipeline(renderPass, pipelineLayout);
+    createPipeline(formats, pipelineLayout);
 }
 
 SkyboxRenderer::~SkyboxRenderer() {
@@ -20,7 +20,8 @@ SkyboxRenderer::~SkyboxRenderer() {
     if (pipeline_) vkDestroyPipeline(device_.handle(), pipeline_, nullptr);
 }
 
-void SkyboxRenderer::createPipeline(VkRenderPass renderPass, VkPipelineLayout pipelineLayout) {
+void SkyboxRenderer::createPipeline(const RenderTargetFormats& formats,
+                                    VkPipelineLayout pipelineLayout) {
     VkShaderModule vert = device_.createShaderModule(readShader("skybox.vert.spv"));
     VkShaderModule frag = device_.createShaderModule(readShader("skybox.frag.spv"));
 
@@ -90,8 +91,10 @@ void SkyboxRenderer::createPipeline(VkRenderPass renderPass, VkPipelineLayout pi
     dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamics.size());
     dynamicState.pDynamicStates    = dynamics.data();
 
+    const VkPipelineRenderingCreateInfo renderingInfo = formats.pipelineInfo();
     VkGraphicsPipelineCreateInfo pipeInfo{};
     pipeInfo.sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    pipeInfo.pNext               = &renderingInfo;
     pipeInfo.stageCount          = 2;
     pipeInfo.pStages             = stages;
     pipeInfo.pVertexInputState   = &vertexInput;
@@ -103,8 +106,6 @@ void SkyboxRenderer::createPipeline(VkRenderPass renderPass, VkPipelineLayout pi
     pipeInfo.pColorBlendState    = &colorBlend;
     pipeInfo.pDynamicState       = &dynamicState;
     pipeInfo.layout              = pipelineLayout; // reuses the scene layout (UBO + push)
-    pipeInfo.renderPass          = renderPass;
-    pipeInfo.subpass             = 0;
 
     check(vkCreateGraphicsPipelines(device_.handle(), VK_NULL_HANDLE, 1, &pipeInfo, nullptr,
                                     &pipeline_),

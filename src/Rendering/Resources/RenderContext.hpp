@@ -21,7 +21,7 @@ class TextureDescriptorPool;
 class RenderContext {
 public:
     RenderContext(const VulkanDevice& device, const TextureDescriptorPool& texturePool,
-                  VkRenderPass renderPass, VkPipelineLayout pipelineLayout);
+                  const RenderTargetFormats& formats, VkPipelineLayout pipelineLayout);
     ~RenderContext();
 
     RenderContext(const RenderContext&)            = delete;

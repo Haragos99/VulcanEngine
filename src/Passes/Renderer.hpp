@@ -45,7 +45,7 @@ public:
     void setSkyboxEnabled(bool on) { skybox_.setEnabled(on); }
     bool skyboxEnabled() const { return skybox_.enabled(); }
 
-    // Invoked while the render pass is open so the UI draws on top of the scene.
+    // Invoked while rendering is active so the UI draws on top of the scene.
     void setUiCallback(std::function<void(VkCommandBuffer)> cb) { uiCallback_ = std::move(cb); }
 
     // ---- IRenderBackend ----
@@ -54,12 +54,17 @@ public:
     VkDevice         device()              const override { return device_.handle(); }
     VkQueue          graphicsQueue()       const override { return device_.graphicsQueue(); }
     uint32_t         graphicsQueueFamily() const override { return device_.graphicsFamily(); }
-    VkRenderPass     renderPass()          const override { return swapchain_.renderPass(); }
     uint32_t         swapImageCount()      const override { return swapchain_.imageCount(); }
+
+    RenderTargetFormats targetFormats() const override { return swapchain_.formats(); }
 
 private:
     // Rebuilds the swapchain and everything that depends on its image count.
     void recreateSwapchain();
+    // Prepare the frame's images, clear them and start drawing / finish drawing
+    // and hand the image over for presentation.
+    void beginRendering(VkCommandBuffer cmd, uint32_t imageIndex) const;
+    void endRendering(VkCommandBuffer cmd, uint32_t imageIndex) const;
     void recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
                              const Scene& scene, RenderMode mode);
 

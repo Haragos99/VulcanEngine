@@ -41,8 +41,11 @@ void UIPanel::Init(GLFWwindow* win, const IRenderBackend& backend) {
     init.DescriptorPoolSize           = kDescriptorPoolSize;
     init.MinImageCount                = 2;
     init.ImageCount                   = backend.swapImageCount();
-    init.PipelineInfoMain.RenderPass  = backend.renderPass();
-    init.PipelineInfoMain.Subpass     = 0;
+    // ImGui builds its own pipeline, so it needs the target formats as well. It
+    // copies the format array, so `formats` only has to live until Init returns.
+    const RenderTargetFormats formats = backend.targetFormats();
+    init.UseDynamicRendering          = true;
+    init.PipelineInfoMain.PipelineRenderingCreateInfo = formats.pipelineInfo();
     init.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
     if (!ImGui_ImplVulkan_Init(&init))
         throw std::runtime_error("Failed to initialize ImGui Vulkan backend");

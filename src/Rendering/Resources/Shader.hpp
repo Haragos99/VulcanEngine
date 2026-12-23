@@ -2,8 +2,10 @@
 // -----------------------------------------------------------------------------
 // Shader: owns the graphics pipeline(s) built from a vertex/fragment SPIR-V
 // pair. Mirrors the DirectXEngine Shader class: scene objects own a Shader and
-// bind it when they draw. Graphics provides the render pass + pipeline layout.
+// bind it when they draw. The caller provides the target formats + pipeline layout.
 // -----------------------------------------------------------------------------
+#include "RenderTargetFormats.hpp"
+
 #include <vulkan/vulkan.h>
 #include <string>
 
@@ -15,8 +17,8 @@ public:
     Shader(const Shader&)            = delete;
     Shader& operator=(const Shader&) = delete;
 
-    // Builds a solid (filled) and a wireframe (line) pipeline for the given pass.
-    void load(VkDevice device, VkRenderPass renderPass, VkPipelineLayout layout,
+    // Builds a solid (filled) and a wireframe (line) pipeline for the given formats.
+    void load(VkDevice device, const RenderTargetFormats& formats, VkPipelineLayout layout,
               const std::string& vertSpv, const std::string& fragSpv);
 
     // Binds the solid or wireframe pipeline.

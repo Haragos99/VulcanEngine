@@ -7,10 +7,11 @@
 #include <cstring>
 
 RenderContext::RenderContext(const VulkanDevice& device, const TextureDescriptorPool& texturePool,
-                             VkRenderPass renderPass, VkPipelineLayout pipelineLayout)
+                             const RenderTargetFormats& formats,
+                             VkPipelineLayout pipelineLayout)
     : device_(device),
       texturePool_(texturePool),
-      shaders_(device.handle(), renderPass, pipelineLayout) {
+      shaders_(device.handle(), formats, pipelineLayout) {
     defaultTexture = std::make_shared<Texture>(device_.handle(), device_.physicalDevice(),
                                                device_.commandPool(), device_.graphicsQueue(),
                                                "Checkerboard texture");

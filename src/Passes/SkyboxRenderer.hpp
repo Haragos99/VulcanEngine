@@ -8,7 +8,7 @@
 
 class SkyboxRenderer {
 public:
-    SkyboxRenderer(const VulkanDevice& device, VkRenderPass renderPass,
+    SkyboxRenderer(const VulkanDevice& device, const RenderTargetFormats& formats,
                    VkPipelineLayout pipelineLayout, RenderContext& context);
     ~SkyboxRenderer();
 
@@ -22,7 +22,7 @@ public:
     void record(VkCommandBuffer cmd) const;
 
 private:
-    void createPipeline(VkRenderPass renderPass, VkPipelineLayout pipelineLayout);
+    void createPipeline(const RenderTargetFormats& formats, VkPipelineLayout pipelineLayout);
 
     const VulkanDevice& device_;
     RenderContext&      context_;

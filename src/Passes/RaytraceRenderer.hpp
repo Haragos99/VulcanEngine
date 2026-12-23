@@ -4,6 +4,7 @@
 // RenderMode::Raytrace. It owns its own descriptor layout, pool, uniform
 // buffers and pipeline - completely separate from the rasterized scene path.
 // -----------------------------------------------------------------------------
+#include "RenderTargetFormats.hpp"
 #include "RenderTypes.hpp"
 #include "VulkanDevice.hpp"
 
@@ -13,7 +14,7 @@ class Scene;
 
 class RaytraceRenderer {
 public:
-    RaytraceRenderer(const VulkanDevice& device, VkRenderPass renderPass);
+    RaytraceRenderer(const VulkanDevice& device, const RenderTargetFormats& formats);
     ~RaytraceRenderer();
 
     RaytraceRenderer(const RaytraceRenderer&)            = delete;
@@ -26,7 +27,7 @@ public:
 
 private:
     void createDescriptors();
-    void createPipeline(VkRenderPass renderPass);
+    void createPipeline(const RenderTargetFormats& formats);
 
     const VulkanDevice& device_;
 

@@ -12,10 +12,11 @@ namespace {
 constexpr int kMaxSpheres = 16;
 }
 
-RaytraceRenderer::RaytraceRenderer(const VulkanDevice& device, VkRenderPass renderPass)
+RaytraceRenderer::RaytraceRenderer(const VulkanDevice& device,
+                                   const RenderTargetFormats& formats)
     : device_(device) {
     createDescriptors();
-    createPipeline(renderPass);
+    createPipeline(formats);
 }
 
 RaytraceRenderer::~RaytraceRenderer() {
@@ -101,7 +102,7 @@ void RaytraceRenderer::createDescriptors() {
     }
 }
 
-void RaytraceRenderer::createPipeline(VkRenderPass renderPass) {
+void RaytraceRenderer::createPipeline(const RenderTargetFormats& formats) {
     VkDevice dev = device_.handle();
     VkShaderModule vert = device_.createShaderModule(readShader("rt.vert.spv"));
     VkShaderModule frag = device_.createShaderModule(readShader("rt.frag.spv"));
@@ -161,8 +162,10 @@ void RaytraceRenderer::createPipeline(VkRenderPass renderPass) {
     dynState.dynamicStateCount = static_cast<uint32_t>(dyn.size());
     dynState.pDynamicStates    = dyn.data();
 
+    const VkPipelineRenderingCreateInfo renderingInfo = formats.pipelineInfo();
     VkGraphicsPipelineCreateInfo pi{};
     pi.sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    pi.pNext               = &renderingInfo;
     pi.stageCount          = 2;
     pi.pStages             = stages;
     pi.pVertexInputState   = &vertexInput;
@@ -174,8 +177,6 @@ void RaytraceRenderer::createPipeline(VkRenderPass renderPass) {
     pi.pColorBlendState    = &cb;
     pi.pDynamicState       = &dynState;
     pi.layout              = pipelineLayout_;
-    pi.renderPass          = renderPass;
-    pi.subpass             = 0;
     check(vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &pi, nullptr, &pipeline_),
           "vkCreateGraphicsPipelines(raytracer)");
     vkdebug::setName(dev, pipeline_, "Raytracer pipeline");
