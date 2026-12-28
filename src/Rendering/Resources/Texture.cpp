@@ -1,6 +1,7 @@
 #include "Texture.hpp"
 #include "DebugUtils.hpp"
 #include "Sync.hpp"
+#include "VulkanDevice.hpp"
 #include "VulkanUtils.hpp"
 
 #include <array>
@@ -10,15 +11,13 @@
 
 using namespace vkutil;
 
-Texture::Texture(VkDevice device, VkPhysicalDevice physical, VkCommandPool pool, VkQueue queue,
-                 std::string name)
-    : device_(device), physical_(physical), pool_(pool), queue_(queue), name_(std::move(name)) {}
+Texture::Texture(const VulkanDevice& device, std::string name)
+    : device_(device), name_(std::move(name)) {}
 
 Texture::~Texture() {
-    if (sampler_) vkDestroySampler(device_, sampler_, nullptr);
-    if (view_)    vkDestroyImageView(device_, view_, nullptr);
-    if (image_)   vkDestroyImage(device_, image_, nullptr);
-    if (memory_)  vkFreeMemory(device_, memory_, nullptr);
+    if (sampler_) vkDestroySampler(device_.handle(), sampler_, nullptr);
+    if (view_)    vkDestroyImageView(device_.handle(), view_, nullptr);
+    device_.destroyImage(image_);
 }
 
 void Texture::createCheckerboard() {
@@ -50,23 +49,14 @@ void Texture::createSolidColor(float r, float g, float b, float a) {
     createSampler();
 }
 
-uint32_t Texture::findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags props) const {
-    VkPhysicalDeviceMemoryProperties mem{};
-    vkGetPhysicalDeviceMemoryProperties(physical_, &mem);
-    for (uint32_t i = 0; i < mem.memoryTypeCount; ++i)
-        if ((typeFilter & (1 << i)) && (mem.memoryTypes[i].propertyFlags & props) == props)
-            return i;
-    throw std::runtime_error("Texture: no suitable memory type");
-}
-
 VkCommandBuffer Texture::beginSingleTime() const {
     VkCommandBufferAllocateInfo ai{};
     ai.sType              = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     ai.level              = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    ai.commandPool        = pool_;
+    ai.commandPool        = device_.commandPool();
     ai.commandBufferCount = 1;
     VkCommandBuffer cmd;
-    vkAllocateCommandBuffers(device_, &ai, &cmd);
+    vkAllocateCommandBuffers(device_.handle(), &ai, &cmd);
     VkCommandBufferBeginInfo bi{};
     bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -76,74 +66,25 @@ VkCommandBuffer Texture::beginSingleTime() const {
 
 void Texture::endSingleTime(VkCommandBuffer cmd) const {
     vkEndCommandBuffer(cmd);
-    vksync::submit(queue_, cmd);
-    vkQueueWaitIdle(queue_);
-    vkFreeCommandBuffers(device_, pool_, 1, &cmd);
+    vksync::submit(device_.graphicsQueue(), cmd);
+    vkQueueWaitIdle(device_.graphicsQueue());
+    vkFreeCommandBuffers(device_.handle(), device_.commandPool(), 1, &cmd);
 }
 
 void Texture::createFromPixels(const void* pixels, uint32_t w, uint32_t h) {
     VkDeviceSize imageSize = static_cast<VkDeviceSize>(w) * h * 4;
 
-    // Staging buffer.
-    VkBuffer staging = VK_NULL_HANDLE;
-    VkDeviceMemory stagingMem = VK_NULL_HANDLE;
-    {
-        VkBufferCreateInfo bi{};
-        bi.sType       = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-        bi.size        = imageSize;
-        bi.usage       = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
-        bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        check(vkCreateBuffer(device_, &bi, nullptr, &staging), "Texture staging buffer");
+    GpuBuffer staging = device_.createBuffer(imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                             BufferMemory::HostWritable, name_ + " staging");
+    std::memcpy(staging.mapped, pixels, static_cast<size_t>(imageSize));
 
-        VkMemoryRequirements req{};
-        vkGetBufferMemoryRequirements(device_, staging, &req);
-        VkMemoryAllocateInfo ai{};
-        ai.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-        ai.allocationSize  = req.size;
-        ai.memoryTypeIndex = findMemoryType(req.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-        check(vkAllocateMemory(device_, &ai, nullptr, &stagingMem), "Texture staging memory");
-        vkBindBufferMemory(device_, staging, stagingMem, 0);
-        vkdebug::setName(device_, staging, name_ + " staging");
-        vkdebug::setName(device_, stagingMem, name_ + " staging memory");
-
-        void* data;
-        vkMapMemory(device_, stagingMem, 0, imageSize, 0, &data);
-        std::memcpy(data, pixels, static_cast<size_t>(imageSize));
-        vkUnmapMemory(device_, stagingMem);
-    }
-
-    // Device-local image.
-    {
-        VkImageCreateInfo ci{};
-        ci.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-        ci.imageType     = VK_IMAGE_TYPE_2D;
-        ci.extent        = {w, h, 1};
-        ci.mipLevels     = 1;
-        ci.arrayLayers   = 1;
-        ci.format        = VK_FORMAT_R8G8B8A8_SRGB;
-        ci.tiling        = VK_IMAGE_TILING_OPTIMAL;
-        ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        ci.usage         = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-        ci.samples       = VK_SAMPLE_COUNT_1_BIT;
-        ci.sharingMode   = VK_SHARING_MODE_EXCLUSIVE;
-        check(vkCreateImage(device_, &ci, nullptr, &image_), "Texture image");
-
-        VkMemoryRequirements req{};
-        vkGetImageMemoryRequirements(device_, image_, &req);
-        VkMemoryAllocateInfo ai{};
-        ai.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-        ai.allocationSize  = req.size;
-        ai.memoryTypeIndex = findMemoryType(req.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        check(vkAllocateMemory(device_, &ai, nullptr, &memory_), "Texture image memory");
-        vkBindImageMemory(device_, image_, memory_, 0);
-        vkdebug::setName(device_, image_, name_);
-        vkdebug::setName(device_, memory_, name_ + " memory");
-    }
+    image_ = device_.createImage(w, h, VK_FORMAT_R8G8B8A8_SRGB,
+                                 VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                                 name_);
 
     // UNDEFINED -> TRANSFER_DST, copy, TRANSFER_DST -> SHADER_READ_ONLY.
     VkCommandBuffer cmd = beginSingleTime();
-    VkImageMemoryBarrier2 barrier = vksync::imageBarrier(image_, VK_IMAGE_ASPECT_COLOR_BIT);
+    VkImageMemoryBarrier2 barrier = vksync::imageBarrier(image_.handle, VK_IMAGE_ASPECT_COLOR_BIT);
     barrier.oldLayout     = VK_IMAGE_LAYOUT_UNDEFINED;
     barrier.newLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     barrier.srcStageMask  = VK_PIPELINE_STAGE_2_NONE; // new image, nothing to wait for
@@ -156,7 +97,7 @@ void Texture::createFromPixels(const void* pixels, uint32_t w, uint32_t h) {
     region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     region.imageSubresource.layerCount = 1;
     region.imageExtent                 = {w, h, 1};
-    vkCmdCopyBufferToImage(cmd, staging, image_, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+    vkCmdCopyBufferToImage(cmd, staging.handle, image_.handle, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
     barrier.oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     barrier.newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -167,20 +108,10 @@ void Texture::createFromPixels(const void* pixels, uint32_t w, uint32_t h) {
     vksync::recordBarriers(cmd, &barrier, 1);
     endSingleTime(cmd);
 
-    vkDestroyBuffer(device_, staging, nullptr);
-    vkFreeMemory(device_, stagingMem, nullptr);
+    device_.destroyBuffer(staging);
 
-    // Image view.
-    VkImageViewCreateInfo vi{};
-    vi.sType                           = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    vi.image                           = image_;
-    vi.viewType                        = VK_IMAGE_VIEW_TYPE_2D;
-    vi.format                          = VK_FORMAT_R8G8B8A8_SRGB;
-    vi.subresourceRange.aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT;
-    vi.subresourceRange.levelCount     = 1;
-    vi.subresourceRange.layerCount     = 1;
-    check(vkCreateImageView(device_, &vi, nullptr, &view_), "Texture image view");
-    vkdebug::setName(device_, view_, name_ + " view");
+    view_ = device_.createImageView(image_.handle, VK_FORMAT_R8G8B8A8_SRGB,
+                                    VK_IMAGE_ASPECT_COLOR_BIT, name_ + " view");
 }
 
 void Texture::createSampler() {
@@ -193,8 +124,8 @@ void Texture::createSampler() {
     si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     si.borderColor  = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
     si.mipmapMode   = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    check(vkCreateSampler(device_, &si, nullptr, &sampler_), "Texture sampler");
-    vkdebug::setName(device_, sampler_, name_ + " sampler");
+    check(vkCreateSampler(device_.handle(), &si, nullptr, &sampler_), "Texture sampler");
+    vkdebug::setName(device_.handle(), sampler_, name_ + " sampler");
 }
 
 void Texture::allocateDescriptor(VkDescriptorPool pool, VkDescriptorSetLayout layout) {
@@ -203,8 +134,8 @@ void Texture::allocateDescriptor(VkDescriptorPool pool, VkDescriptorSetLayout la
     ai.descriptorPool     = pool;
     ai.descriptorSetCount = 1;
     ai.pSetLayouts        = &layout;
-    check(vkAllocateDescriptorSets(device_, &ai, &set_), "Texture descriptor set");
-    vkdebug::setName(device_, set_, name_ + " set");
+    check(vkAllocateDescriptorSets(device_.handle(), &ai, &set_), "Texture descriptor set");
+    vkdebug::setName(device_.handle(), set_, name_ + " set");
 
     VkDescriptorImageInfo imgInfo{};
     imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -218,7 +149,7 @@ void Texture::allocateDescriptor(VkDescriptorPool pool, VkDescriptorSetLayout la
     w.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     w.descriptorCount = 1;
     w.pImageInfo      = &imgInfo;
-    vkUpdateDescriptorSets(device_, 1, &w, 0, nullptr);
+    vkUpdateDescriptorSets(device_.handle(), 1, &w, 0, nullptr);
 }
 
 void Texture::bind(VkCommandBuffer cmd, VkPipelineLayout pipelineLayout, uint32_t setIndex) const {

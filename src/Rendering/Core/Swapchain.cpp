@@ -36,10 +36,9 @@ void Swapchain::recreate() {
 
 void Swapchain::destroySizeDependentResources() {
     VkDevice dev = device_.handle();
-    if (depthView_)   vkDestroyImageView(dev, depthView_, nullptr);
-    if (depthImage_)  vkDestroyImage(dev, depthImage_, nullptr);
-    if (depthMemory_) vkFreeMemory(dev, depthMemory_, nullptr);
-    depthView_ = VK_NULL_HANDLE; depthImage_ = VK_NULL_HANDLE; depthMemory_ = VK_NULL_HANDLE;
+    if (depthView_) vkDestroyImageView(dev, depthView_, nullptr);
+    depthView_ = VK_NULL_HANDLE;
+    device_.destroyImage(depthImage_);
 
     for (auto view : imageViews_) vkDestroyImageView(dev, view, nullptr);
     imageViews_.clear();
@@ -128,10 +127,9 @@ void Swapchain::createImageViews() {
 }
 
 void Swapchain::createDepthResources() {
-    device_.createImage(extent_.width, extent_.height, depthFormat_, VK_IMAGE_TILING_OPTIMAL,
-                        VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
-                        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, depthImage_, depthMemory_,
-                        "Depth buffer");
-    depthView_ = device_.createImageView(depthImage_, depthFormat_, VK_IMAGE_ASPECT_DEPTH_BIT,
-                                         "Depth buffer view");
+    depthImage_ = device_.createImage(extent_.width, extent_.height, depthFormat_,
+                                      VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                                      "Depth buffer");
+    depthView_  = device_.createImageView(depthImage_.handle, depthFormat_,
+                                          VK_IMAGE_ASPECT_DEPTH_BIT, "Depth buffer view");
 }

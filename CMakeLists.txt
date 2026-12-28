@@ -27,6 +27,12 @@ add_library(imgui STATIC
 target_include_directories(imgui PUBLIC ${IMGUI_DIR})
 target_link_libraries(imgui PUBLIC Vulkan::Vulkan glfw)
 
+# --- Vulkan Memory Allocator (header-only submodule) ---
+set(VMA_DIR ${CMAKE_SOURCE_DIR}/External/VulkanMemoryAllocator)
+if(NOT EXISTS ${VMA_DIR}/include/vk_mem_alloc.h)
+    message(FATAL_ERROR "Vulkan Memory Allocator not found at ${VMA_DIR}. Run: git submodule update --init")
+endif()
+
 # --- Shader compilation (GLSL -> SPIR-V) ---
 find_program(GLSLC_EXECUTABLE
     NAMES glslc

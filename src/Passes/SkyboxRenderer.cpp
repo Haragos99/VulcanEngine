@@ -121,7 +121,7 @@ void SkyboxRenderer::record(VkCommandBuffer cmd) const {
         return;
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &mesh_.vertexBuffer, &offset);
-    vkCmdBindIndexBuffer(cmd, mesh_.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
+    vkCmdBindVertexBuffers(cmd, 0, 1, &mesh_.vertexBuffer.handle, &offset);
+    vkCmdBindIndexBuffer(cmd, mesh_.indexBuffer.handle, 0, VK_INDEX_TYPE_UINT32);
     vkCmdDrawIndexed(cmd, mesh_.indexCount, 1, 0, 0, 0);
 }

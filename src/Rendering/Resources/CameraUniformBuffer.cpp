@@ -25,13 +25,10 @@ CameraUniformBuffer::CameraUniformBuffer(const VulkanDevice& device) : device_(d
 
     const VkDeviceSize size = sizeof(UniformBufferObject);
     buffers_.resize(kMaxFramesInFlight);
-    memory_.resize(kMaxFramesInFlight);
-    mapped_.resize(kMaxFramesInFlight);
     for (int i = 0; i < kMaxFramesInFlight; ++i) {
-        device_.createBuffer(size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-                             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                             buffers_[i], memory_[i], "Camera UBO, frame " + std::to_string(i));
-        vkMapMemory(dev, memory_[i], 0, size, 0, &mapped_[i]);
+        buffers_[i] = device_.createBuffer(size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                                           BufferMemory::HostWritable,
+                                           "Camera UBO, frame " + std::to_string(i));
     }
 
     VkDescriptorPoolSize poolSize{};
@@ -57,7 +54,7 @@ CameraUniformBuffer::CameraUniformBuffer(const VulkanDevice& device) : device_(d
 
     for (int i = 0; i < kMaxFramesInFlight; ++i) {
         VkDescriptorBufferInfo bufInfo{};
-        bufInfo.buffer = buffers_[i];
+        bufInfo.buffer = buffers_[i].handle;
         bufInfo.offset = 0;
         bufInfo.range  = sizeof(UniformBufferObject);
 
@@ -75,16 +72,13 @@ CameraUniformBuffer::CameraUniformBuffer(const VulkanDevice& device) : device_(d
 
 CameraUniformBuffer::~CameraUniformBuffer() {
     VkDevice dev = device_.handle();
-    for (size_t i = 0; i < buffers_.size(); ++i) {
-        vkDestroyBuffer(dev, buffers_[i], nullptr);
-        vkFreeMemory(dev, memory_[i], nullptr);
-    }
+    for (GpuBuffer& buffer : buffers_) device_.destroyBuffer(buffer);
     if (pool_)   vkDestroyDescriptorPool(dev, pool_, nullptr);
     if (layout_) vkDestroyDescriptorSetLayout(dev, layout_, nullptr);
 }
 
 void CameraUniformBuffer::update(uint32_t frame, const UniformBufferObject& ubo) {
-    std::memcpy(mapped_[frame], &ubo, sizeof(ubo));
+    std::memcpy(buffers_[frame].mapped, &ubo, sizeof(ubo));
 }
 
 void CameraUniformBuffer::bind(VkCommandBuffer cmd, VkPipelineLayout pipelineLayout,

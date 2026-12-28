@@ -21,10 +21,7 @@ RaytraceRenderer::RaytraceRenderer(const VulkanDevice& device,
 
 RaytraceRenderer::~RaytraceRenderer() {
     VkDevice dev = device_.handle();
-    for (size_t i = 0; i < buffers_.size(); ++i) {
-        vkDestroyBuffer(dev, buffers_[i], nullptr);
-        vkFreeMemory(dev, memory_[i], nullptr);
-    }
+    for (GpuBuffer& buffer : buffers_) device_.destroyBuffer(buffer);
     if (pipeline_)       vkDestroyPipeline(dev, pipeline_, nullptr);
     if (pipelineLayout_) vkDestroyPipelineLayout(dev, pipelineLayout_, nullptr);
     if (pool_)           vkDestroyDescriptorPool(dev, pool_, nullptr);
@@ -56,13 +53,10 @@ void RaytraceRenderer::createDescriptors() {
 
     const VkDeviceSize size = sizeof(RaytraceUBO);
     buffers_.resize(kMaxFramesInFlight);
-    memory_.resize(kMaxFramesInFlight);
-    mapped_.resize(kMaxFramesInFlight);
     for (int i = 0; i < kMaxFramesInFlight; ++i) {
-        device_.createBuffer(size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-                             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                             buffers_[i], memory_[i], "Raytracer UBO, frame " + std::to_string(i));
-        vkMapMemory(dev, memory_[i], 0, size, 0, &mapped_[i]);
+        buffers_[i] = device_.createBuffer(size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                                           BufferMemory::HostWritable,
+                                           "Raytracer UBO, frame " + std::to_string(i));
     }
 
     VkDescriptorPoolSize poolSize{};
@@ -87,7 +81,7 @@ void RaytraceRenderer::createDescriptors() {
 
     for (int i = 0; i < kMaxFramesInFlight; ++i) {
         VkDescriptorBufferInfo bi{};
-        bi.buffer = buffers_[i];
+        bi.buffer = buffers_[i].handle;
         bi.offset = 0;
         bi.range  = sizeof(RaytraceUBO);
         VkWriteDescriptorSet w{};
@@ -200,7 +194,7 @@ void RaytraceRenderer::update(uint32_t frame, const vmath::mat4& invViewProj,
     }
     ubo.count = count;
 
-    std::memcpy(mapped_[frame], &ubo, sizeof(ubo));
+    std::memcpy(buffers_[frame].mapped, &ubo, sizeof(ubo));
 }
 
 void RaytraceRenderer::record(VkCommandBuffer cmd, uint32_t frame) const {

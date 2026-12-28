@@ -46,6 +46,7 @@ The engine builds and runs on **Windows** and **Linux** from the same sources.
 | **GLFW**         | Window + keyboard/mouse input                        | automatic, from `vcpkg.json`            | `libglfw3-dev`                   |
 | **GLM**          | Vector/matrix math                                   | automatic, from `vcpkg.json`            | `libglm-dev`                     |
 | **Dear ImGui**   | Control panel                                        | git submodule                           | git submodule                    |
+| **VMA**          | GPU memory allocation                                | git submodule                           | git submodule                    |
 | **vcpkg**        | Provides GLFW and GLM                                | expected at `C:\Tools\vcpkg`            | not used                         |
 | **zenity**       | File dialog for "Import OBJ model"                   | not used                                | `zenity`                         |
 
@@ -56,7 +57,7 @@ validation layers.
 
 ## Build and run
 
-First fetch Dear ImGui (pinned submodule in `External/imgui`), on either platform:
+First fetch Dear ImGui and Vulkan Memory Allocator (pinned submodules in `External/`), on either platform:
 
 ```shell
 git submodule update --init

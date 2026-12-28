@@ -2,6 +2,8 @@
 #include "DebugUtils.hpp"
 #include "VulkanUtils.hpp"
 
+#include <vk_mem_alloc.h>
+
 #include <cstring>
 #include <iostream>
 #include <optional>
@@ -136,11 +138,13 @@ VulkanDevice::VulkanDevice(GLFWwindow* window) {
     createSurface(window);
     pickPhysicalDevice();
     createLogicalDevice();
+    createAllocator();
     createCommandPool();
 }
 
 VulkanDevice::~VulkanDevice() {
     if (commandPool_) vkDestroyCommandPool(device_, commandPool_, nullptr);
+    vmaDestroyAllocator(allocator_); // asserts in Debug if anything was not freed
     if (device_)      vkDestroyDevice(device_, nullptr);
     if (kEnableValidation && debugMessenger_)
         DestroyDebugUtilsMessengerEXT(instance_, debugMessenger_, nullptr);
@@ -312,6 +316,15 @@ void VulkanDevice::createLogicalDevice() {
         vkdebug::setName(device_, presentQueue_, "Present queue");
 }
 
+void VulkanDevice::createAllocator() {
+    VmaAllocatorCreateInfo ci{};
+    ci.instance         = instance_;
+    ci.physicalDevice   = physical_;
+    ci.device           = device_;
+    ci.vulkanApiVersion = kApiVersion;
+    check(vmaCreateAllocator(&ci, &allocator_), "vmaCreateAllocator");
+}
+
 void VulkanDevice::createCommandPool() {
     VkCommandPoolCreateInfo ci{};
     ci.sType            = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
@@ -324,15 +337,6 @@ void VulkanDevice::createCommandPool() {
 // ============================================================================
 //  Allocation helpers
 // ============================================================================
-uint32_t VulkanDevice::findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags props) const {
-    VkPhysicalDeviceMemoryProperties mem{};
-    vkGetPhysicalDeviceMemoryProperties(physical_, &mem);
-    for (uint32_t i = 0; i < mem.memoryTypeCount; ++i)
-        if ((typeFilter & (1 << i)) && (mem.memoryTypes[i].propertyFlags & props) == props)
-            return i;
-    throw std::runtime_error("No suitable memory type");
-}
-
 VkFormat VulkanDevice::findDepthFormat() const {
     // Depth only, as nothing uses stencil. Vulkan guarantees one of these two.
     const VkFormat candidates[] = {VK_FORMAT_D32_SFLOAT, VK_FORMAT_X8_D24_UNORM_PACK32};
@@ -345,34 +349,35 @@ VkFormat VulkanDevice::findDepthFormat() const {
     throw std::runtime_error("No supported depth format");
 }
 
-void VulkanDevice::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
-                                VkMemoryPropertyFlags props,
-                                VkBuffer& buffer, VkDeviceMemory& memory,
-                                const std::string& name) const {
+GpuBuffer VulkanDevice::createBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
+                                     BufferMemory memory, const std::string& name) const {
     VkBufferCreateInfo bi{};
     bi.sType       = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     bi.size        = size;
     bi.usage       = usage;
     bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    check(vkCreateBuffer(device_, &bi, nullptr, &buffer), "vkCreateBuffer");
 
-    VkMemoryRequirements req{};
-    vkGetBufferMemoryRequirements(device_, buffer, &req);
-    VkMemoryAllocateInfo ai{};
-    ai.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    ai.allocationSize  = req.size;
-    ai.memoryTypeIndex = findMemoryType(req.memoryTypeBits, props);
-    check(vkAllocateMemory(device_, &ai, nullptr, &memory), "vkAllocateMemory");
-    vkBindBufferMemory(device_, buffer, memory, 0);
-    vkdebug::setName(device_, buffer, name);
-    vkdebug::setName(device_, memory, name + " memory");
+    // AUTO picks the memory type from the buffer's usage and the flags below.
+    VmaAllocationCreateInfo ai{};
+    ai.usage = VMA_MEMORY_USAGE_AUTO;
+    if (memory == BufferMemory::HostWritable) {
+        ai.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                   VMA_ALLOCATION_CREATE_MAPPED_BIT;
+        ai.requiredFlags = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT; // no manual flushing
+    }
+
+    GpuBuffer buffer;
+    VmaAllocationInfo info{};
+    check(vmaCreateBuffer(allocator_, &bi, &ai, &buffer.handle, &buffer.allocation, &info),
+          "vmaCreateBuffer");
+    buffer.mapped = info.pMappedData;
+    vmaSetAllocationName(allocator_, buffer.allocation, name.c_str());
+    vkdebug::setName(device_, buffer.handle, name);
+    return buffer;
 }
 
-void VulkanDevice::createImage(uint32_t width, uint32_t height, VkFormat format,
-                               VkImageTiling tiling, VkImageUsageFlags usage,
-                               VkMemoryPropertyFlags props,
-                               VkImage& image, VkDeviceMemory& memory,
-                               const std::string& name) const {
+GpuImage VulkanDevice::createImage(uint32_t width, uint32_t height, VkFormat format,
+                                   VkImageUsageFlags usage, const std::string& name) const {
     VkImageCreateInfo ci{};
     ci.sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     ci.imageType     = VK_IMAGE_TYPE_2D;
@@ -380,23 +385,31 @@ void VulkanDevice::createImage(uint32_t width, uint32_t height, VkFormat format,
     ci.mipLevels     = 1;
     ci.arrayLayers   = 1;
     ci.format        = format;
-    ci.tiling        = tiling;
+    ci.tiling        = VK_IMAGE_TILING_OPTIMAL;
     ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     ci.usage         = usage;
     ci.samples       = VK_SAMPLE_COUNT_1_BIT;
     ci.sharingMode   = VK_SHARING_MODE_EXCLUSIVE;
-    check(vkCreateImage(device_, &ci, nullptr, &image), "vkCreateImage");
 
-    VkMemoryRequirements req{};
-    vkGetImageMemoryRequirements(device_, image, &req);
-    VkMemoryAllocateInfo ai{};
-    ai.sType           = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    ai.allocationSize  = req.size;
-    ai.memoryTypeIndex = findMemoryType(req.memoryTypeBits, props);
-    check(vkAllocateMemory(device_, &ai, nullptr, &memory), "vkAllocateMemory(image)");
-    vkBindImageMemory(device_, image, memory, 0);
-    vkdebug::setName(device_, image, name);
-    vkdebug::setName(device_, memory, name + " memory");
+    VmaAllocationCreateInfo ai{};
+    ai.usage = VMA_MEMORY_USAGE_AUTO;
+
+    GpuImage image;
+    check(vmaCreateImage(allocator_, &ci, &ai, &image.handle, &image.allocation, nullptr),
+          "vmaCreateImage");
+    vmaSetAllocationName(allocator_, image.allocation, name.c_str());
+    vkdebug::setName(device_, image.handle, name);
+    return image;
+}
+
+void VulkanDevice::destroyBuffer(GpuBuffer& buffer) const {
+    vmaDestroyBuffer(allocator_, buffer.handle, buffer.allocation);
+    buffer = GpuBuffer{};
+}
+
+void VulkanDevice::destroyImage(GpuImage& image) const {
+    vmaDestroyImage(allocator_, image.handle, image.allocation);
+    image = GpuImage{};
 }
 
 VkImageView VulkanDevice::createImageView(VkImage image, VkFormat format,

@@ -46,7 +46,7 @@ void SceneObjectRenderer::drawSelectionHighlight(VkCommandBuffer cmd, const Scen
 
     const Mesh& m = obj->mesh();
     VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &m.vertexBuffer, &offset);
-    vkCmdBindIndexBuffer(cmd, m.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
+    vkCmdBindVertexBuffers(cmd, 0, 1, &m.vertexBuffer.handle, &offset);
+    vkCmdBindIndexBuffer(cmd, m.indexBuffer.handle, 0, VK_INDEX_TYPE_UINT32);
     vkCmdDrawIndexed(cmd, m.indexCount, 1, 0, 0, 0);
 }

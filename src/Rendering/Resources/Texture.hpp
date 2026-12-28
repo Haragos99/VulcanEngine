@@ -4,16 +4,18 @@
 // sampler) and its descriptor set. Mirrors the DirectXEngine Texture class:
 // scene objects own a Texture and bind it when they draw.
 // -----------------------------------------------------------------------------
-#include <vulkan/vulkan.h>
+#include "GpuMemory.hpp"
+
 #include <cstdint>
 #include <string>
 
+class VulkanDevice;
+
 class Texture {
 public:
-    // Borrows the device handles needed to build and free GPU resources.
-    // `name` labels them in validation messages and RenderDoc.
-    Texture(VkDevice device, VkPhysicalDevice physical, VkCommandPool pool, VkQueue queue,
-            std::string name);
+    // Borrows the device, which must outlive the texture.
+    // `name` labels its resources in validation messages and RenderDoc.
+    Texture(const VulkanDevice& device, std::string name);
     ~Texture();
 
     Texture(const Texture&)            = delete;
@@ -32,22 +34,16 @@ public:
     VkDescriptorSet descriptorSet() const { return set_; }
 
 private:
-    void     createFromPixels(const void* pixels, uint32_t w, uint32_t h);
-    void     createSampler();
-    uint32_t findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags props) const;
+    void createFromPixels(const void* pixels, uint32_t w, uint32_t h);
+    void createSampler();
     VkCommandBuffer beginSingleTime() const;
     void            endSingleTime(VkCommandBuffer cmd) const;
 
-    VkDevice         device_   = VK_NULL_HANDLE;
-    VkPhysicalDevice physical_ = VK_NULL_HANDLE;
-    VkCommandPool    pool_     = VK_NULL_HANDLE;
-    VkQueue          queue_    = VK_NULL_HANDLE;
+    const VulkanDevice& device_;
+    std::string         name_;
 
-    std::string name_;
-
-    VkImage        image_   = VK_NULL_HANDLE;
-    VkDeviceMemory memory_  = VK_NULL_HANDLE;
-    VkImageView    view_    = VK_NULL_HANDLE;
-    VkSampler      sampler_ = VK_NULL_HANDLE;
-    VkDescriptorSet set_    = VK_NULL_HANDLE; // freed with the owning pool
+    GpuImage        image_;
+    VkImageView     view_    = VK_NULL_HANDLE;
+    VkSampler       sampler_ = VK_NULL_HANDLE;
+    VkDescriptorSet set_     = VK_NULL_HANDLE; // freed with the owning pool
 };

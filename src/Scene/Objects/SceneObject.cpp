@@ -53,8 +53,8 @@ void SceneObject::draw(VkCommandBuffer cmd, VkPipelineLayout layout, bool wirefr
                        0, sizeof(pc), &pc);
 
     VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &mesh_.vertexBuffer, &offset);
-    vkCmdBindIndexBuffer(cmd, mesh_.indexBuffer, 0, VK_INDEX_TYPE_UINT32);
+    vkCmdBindVertexBuffers(cmd, 0, 1, &mesh_.vertexBuffer.handle, &offset);
+    vkCmdBindIndexBuffer(cmd, mesh_.indexBuffer.handle, 0, VK_INDEX_TYPE_UINT32);
     vkCmdDrawIndexed(cmd, mesh_.indexCount, 1, 0, 0, 0);
 }
 

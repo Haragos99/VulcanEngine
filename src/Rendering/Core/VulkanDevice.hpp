@@ -1,12 +1,14 @@
 #pragma once
 // -----------------------------------------------------------------------------
 // VulkanDevice: the single owner of the Vulkan "device stack" - instance, debug
-// messenger, surface, physical + logical device, queues and the graphics command
-// pool. It also provides the low-level allocation helpers everything else needs.
+// messenger, surface, physical + logical device, queues, memory allocator and the
+// graphics command pool. It also provides the low-level allocation helpers everything else needs.
 // Single Responsibility: device lifetime and raw memory/resource allocation.
 // -----------------------------------------------------------------------------
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
+
+#include "GpuMemory.hpp"
 
 #include <cstdint>
 #include <string>
@@ -34,14 +36,17 @@ public:
 
     // ---- allocation helpers ----
     // `name` labels the resource in validation messages and RenderDoc.
-    uint32_t findMemoryType(uint32_t typeFilter, VkMemoryPropertyFlags props) const;
     VkFormat findDepthFormat() const;
 
-    void createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags props,
-                      VkBuffer& buffer, VkDeviceMemory& memory, const std::string& name) const;
-    void createImage(uint32_t width, uint32_t height, VkFormat format, VkImageTiling tiling,
-                     VkImageUsageFlags usage, VkMemoryPropertyFlags props,
-                     VkImage& image, VkDeviceMemory& memory, const std::string& name) const;
+    GpuBuffer createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, BufferMemory memory,
+                           const std::string& name) const;
+    // A 2D image in device-local memory with optimal tiling.
+    GpuImage  createImage(uint32_t width, uint32_t height, VkFormat format,
+                          VkImageUsageFlags usage, const std::string& name) const;
+    // Free the resource and its memory, and reset the struct. Safe on empty ones.
+    void destroyBuffer(GpuBuffer& buffer) const;
+    void destroyImage(GpuImage& image) const;
+
     VkImageView createImageView(VkImage image, VkFormat format, VkImageAspectFlags aspect,
                                 const std::string& name) const;
 
@@ -54,6 +59,7 @@ private:
     void createSurface(GLFWwindow* window);
     void pickPhysicalDevice();
     void createLogicalDevice();
+    void createAllocator();
     void createCommandPool();
 
     VkInstance               instance_       = VK_NULL_HANDLE;
@@ -65,5 +71,6 @@ private:
     VkQueue                  presentQueue_   = VK_NULL_HANDLE;
     uint32_t                 graphicsFamily_ = 0;
     uint32_t                 presentFamily_  = 0;
+    VmaAllocator             allocator_      = VK_NULL_HANDLE;
     VkCommandPool            commandPool_    = VK_NULL_HANDLE;
 };

@@ -27,7 +27,7 @@ public:
 
     VkImage     image(uint32_t index)     const { return images_[index]; }
     VkImageView imageView(uint32_t index) const { return imageViews_[index]; }
-    VkImage     depthImage()              const { return depthImage_; }
+    VkImage     depthImage()              const { return depthImage_.handle; }
     VkImageView depthView()               const { return depthView_; }
 
     RenderTargetFormats formats() const { return {format_, depthFormat_}; }
@@ -52,8 +52,7 @@ private:
     VkFormat                   format_{};
     VkExtent2D                 extent_{};
 
-    VkImage        depthImage_  = VK_NULL_HANDLE;
-    VkDeviceMemory depthMemory_ = VK_NULL_HANDLE;
-    VkImageView    depthView_   = VK_NULL_HANDLE;
-    VkFormat       depthFormat_{};
+    GpuImage    depthImage_;
+    VkImageView depthView_ = VK_NULL_HANDLE;
+    VkFormat    depthFormat_{};
 };

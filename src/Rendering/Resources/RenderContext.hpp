@@ -45,9 +45,8 @@ public:
     std::shared_ptr<Shader>  defaultShader;
 
 private:
-    void uploadDeviceLocal(const void* data, VkDeviceSize size, VkBufferUsageFlags usage,
-                           VkBuffer& buffer, VkDeviceMemory& mem,
-                           const std::string& name) const;
+    GpuBuffer uploadDeviceLocal(const void* data, VkDeviceSize size, VkBufferUsageFlags usage,
+                                const std::string& name) const;
     VkCommandBuffer beginSingleTime() const;
     void            endSingleTime(VkCommandBuffer cmd) const;
 

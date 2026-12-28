@@ -36,7 +36,5 @@ private:
     VkPipeline                   pipeline_       = VK_NULL_HANDLE;
     VkDescriptorPool             pool_           = VK_NULL_HANDLE;
     std::vector<VkDescriptorSet> sets_;
-    std::vector<VkBuffer>        buffers_;
-    std::vector<VkDeviceMemory>  memory_;
-    std::vector<void*>           mapped_;
+    std::vector<GpuBuffer>       buffers_;
 };
