@@ -5,6 +5,7 @@ add_library(Rendering STATIC
     Core/VulkanDevice.cpp
     Resources/CameraUniformBuffer.cpp
     Resources/FrameResources.cpp
+    Resources/GpuTimer.cpp
     Resources/RenderContext.cpp
     Resources/ScenePipelineLayout.cpp
     Resources/Shader.cpp

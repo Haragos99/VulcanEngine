@@ -1,4 +1,5 @@
 #include "UIPanel.hpp"
+#include "GpuTimer.hpp"
 #include "IRenderBackend.hpp"
 #include "VulkanUtils.hpp"
 #include "SceneObject.hpp"
@@ -70,7 +71,8 @@ void UIPanel::BeginFrame() {
     ImGui::NewFrame();
 }
 
-void UIPanel::DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sceneObjects) {
+void UIPanel::DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sceneObjects,
+                            const std::vector<GpuTiming>& gpuTimings) {
     if (!initialized)
         return;
 
@@ -85,6 +87,12 @@ void UIPanel::DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sce
 
     ImGuiIO& io = ImGui::GetIO();
     ImGui::Text("Frame time: %.3f ms (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
+
+    if (ImGui::CollapsingHeader("GPU time", ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (gpuTimings.empty()) ImGui::TextDisabled("No measurement yet");
+        for (const GpuTiming& t : gpuTimings)
+            ImGui::Text("%-14s %.3f ms", t.name.c_str(), t.milliseconds);
+    }
 
     ImGui::Spacing();
     ImGui::Text("Button clicks: %d", buttonClicks);

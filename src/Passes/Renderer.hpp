@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 #include "CameraUniformBuffer.hpp"
 #include "FrameResources.hpp"
+#include "GpuTimer.hpp"
 #include "IRenderBackend.hpp"
 #include "RaytraceRenderer.hpp"
 #include "RenderContext.hpp"
@@ -20,6 +21,7 @@
 
 #include <functional>
 #include <memory>
+#include <vector>
 
 class Scene;
 
@@ -38,6 +40,9 @@ public:
 
     void onResize() { framebufferResized_ = true; }
     void waitIdle() const { device_.waitIdle(); }
+
+    // GPU time per pass, see GpuTimer::timings().
+    const std::vector<GpuTiming>& gpuTimings() const { return gpuTimer_.timings(); }
 
     float aspectRatio() const { return swapchain_.aspectRatio(); }
 
@@ -67,6 +72,8 @@ private:
     void endRendering(VkCommandBuffer cmd, uint32_t imageIndex) const;
     void recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
                              const Scene& scene, RenderMode mode);
+    void recordFrame(VkCommandBuffer cmd, uint32_t imageIndex, const Scene& scene,
+                     RenderMode mode);
 
     VulkanDevice                   device_;
     Swapchain                      swapchain_;
@@ -78,6 +85,7 @@ private:
     SceneObjectRenderer            sceneRenderer_;
     RaytraceRenderer               raytracer_;
     FrameResources                 frames_;
+    GpuTimer                       gpuTimer_;
 
     std::function<void(VkCommandBuffer)> uiCallback_;
     vmath::vec4 clearColor_{0.05f, 0.06f, 0.1f, 1.0f};

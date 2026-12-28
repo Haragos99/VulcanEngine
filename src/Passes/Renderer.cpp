@@ -1,6 +1,5 @@
 #include "Renderer.hpp"
 
-#include "DebugUtils.hpp"
 #include "Scene.hpp"
 #include "Sync.hpp"
 #include "VulkanUtils.hpp"
@@ -21,7 +20,8 @@ Renderer::Renderer(GLFWwindow* window)
       skybox_(device_, swapchain_.formats(), pipelineLayout_.handle(), *context_),
       sceneRenderer_(pipelineLayout_.handle()),
       raytracer_(device_, swapchain_.formats()),
-      frames_(device_, swapchain_.imageCount()) {}
+      frames_(device_, swapchain_.imageCount()),
+      gpuTimer_(device_) {}
 
 Renderer::~Renderer() {
     device_.waitIdle();
@@ -110,7 +110,14 @@ void Renderer::recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
     VkCommandBufferBeginInfo begin{};
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     check(vkBeginCommandBuffer(cmd, &begin), "vkBeginCommandBuffer");
+    gpuTimer_.beginFrame(cmd, currentFrame_);
+    recordFrame(cmd, imageIndex, scene, mode);
+    check(vkEndCommandBuffer(cmd), "vkEndCommandBuffer");
+}
 
+void Renderer::recordFrame(VkCommandBuffer cmd, uint32_t imageIndex, const Scene& scene,
+                           RenderMode mode) {
+    const GpuTimer::Scope frameScope(gpuTimer_, cmd, "Frame");
     beginRendering(cmd, imageIndex);
 
     VkViewport viewport{};
@@ -122,25 +129,24 @@ void Renderer::recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
     vkCmdSetScissor(cmd, 0, 1, &scissor);
 
     if (mode == RenderMode::Raytrace) {
-        const vkdebug::ScopedLabel label(cmd, "Raytrace");
+        const GpuTimer::Scope scope(gpuTimer_, cmd, "Raytrace");
         raytracer_.record(cmd, currentFrame_);
     } else {
         cameraUniforms_.bind(cmd, pipelineLayout_.handle(), currentFrame_);
         {
-            const vkdebug::ScopedLabel label(cmd, "Sky");
+            const GpuTimer::Scope scope(gpuTimer_, cmd, "Sky");
             skybox_.record(cmd);
         }
-        const vkdebug::ScopedLabel label(cmd, "Scene objects");
+        const GpuTimer::Scope scope(gpuTimer_, cmd, "Scene objects");
         sceneRenderer_.record(cmd, scene, mode);
     }
 
     if (uiCallback_) {
-        const vkdebug::ScopedLabel label(cmd, "UI");
+        const GpuTimer::Scope scope(gpuTimer_, cmd, "UI");
         uiCallback_(cmd);
     }
 
     endRendering(cmd, imageIndex);
-    check(vkEndCommandBuffer(cmd), "vkEndCommandBuffer");
 }
 
 void Renderer::drawFrame(const FrameView& view, const Scene& scene, RenderMode mode) {

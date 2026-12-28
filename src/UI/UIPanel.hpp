@@ -17,6 +17,7 @@
 struct GLFWwindow;
 class IRenderBackend;
 class SceneObject;
+struct GpuTiming;
 
 class UIPanel {
 public:
@@ -31,7 +32,8 @@ public:
     // Call once per frame BEFORE any ImGui::* calls.
     void BeginFrame();
     // Builds the control panel.
-    void DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sceneObjects);
+    void DrawTestPanel(const std::vector<std::unique_ptr<SceneObject>>& sceneObjects,
+                       const std::vector<GpuTiming>& gpuTimings);
     // Call once per frame AFTER all ImGui::* calls, even if the frame ends up not
     // being drawn: ImGui requires every BeginFrame() to be closed.
     void EndFrame();
