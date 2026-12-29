@@ -1,6 +1,7 @@
 # Vulkan device, swapchain and GPU resources. Knows nothing about the scene.
 add_library(Rendering STATIC
     Core/DebugUtils.cpp
+    Core/DeletionQueue.cpp
     Core/Swapchain.cpp
     Core/VmaImplementation.cpp
     Core/VulkanDevice.cpp

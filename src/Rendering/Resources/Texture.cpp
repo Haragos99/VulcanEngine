@@ -1,5 +1,6 @@
 #include "Texture.hpp"
 #include "DebugUtils.hpp"
+#include "DeletionQueue.hpp"
 #include "Sync.hpp"
 #include "VulkanDevice.hpp"
 #include "VulkanUtils.hpp"
@@ -11,13 +12,17 @@
 
 using namespace vkutil;
 
-Texture::Texture(const VulkanDevice& device, std::string name)
-    : device_(device), name_(std::move(name)) {}
+Texture::Texture(const VulkanDevice& device, DeletionQueue& deletionQueue, std::string name)
+    : device_(device), deletionQueue_(deletionQueue), name_(std::move(name)) {}
 
 Texture::~Texture() {
-    if (sampler_) vkDestroySampler(device_.handle(), sampler_, nullptr);
-    if (view_)    vkDestroyImageView(device_.handle(), view_, nullptr);
-    device_.destroyImage(image_);
+    if (!image_.handle) return;
+    deletionQueue_.push([&device = device_, sampler = sampler_, view = view_,
+                         image = image_]() mutable {
+        vkDestroySampler(device.handle(), sampler, nullptr);
+        vkDestroyImageView(device.handle(), view, nullptr);
+        device.destroyImage(image);
+    });
 }
 
 void Texture::createCheckerboard() {

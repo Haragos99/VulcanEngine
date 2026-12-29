@@ -1,4 +1,5 @@
 #include "RenderContext.hpp"
+#include "DeletionQueue.hpp"
 #include "Shader.hpp"
 #include "Sync.hpp"
 #include "Texture.hpp"
@@ -7,13 +8,15 @@
 
 #include <cstring>
 
-RenderContext::RenderContext(const VulkanDevice& device, const TextureDescriptorPool& texturePool,
+RenderContext::RenderContext(const VulkanDevice& device, DeletionQueue& deletionQueue,
+                             const TextureDescriptorPool& texturePool,
                              const RenderTargetFormats& formats,
                              VkPipelineLayout pipelineLayout)
     : device_(device),
+      deletionQueue_(deletionQueue),
       texturePool_(texturePool),
       shaders_(device.handle(), formats, pipelineLayout) {
-    defaultTexture = std::make_shared<Texture>(device_, "Checkerboard texture");
+    defaultTexture = std::make_shared<Texture>(device_, deletionQueue_, "Checkerboard texture");
     defaultTexture->createCheckerboard();
     defaultTexture->allocateDescriptor(texturePool_.pool(), texturePool_.layout());
 
@@ -28,7 +31,7 @@ void RenderContext::waitIdle() const {
 
 std::shared_ptr<Texture> RenderContext::createSolidColorTexture(float r, float g, float b,
                                                                 float a) const {
-    auto texture = std::make_shared<Texture>(device_, "Solid color texture");
+    auto texture = std::make_shared<Texture>(device_, deletionQueue_, "Solid color texture");
     texture->createSolidColor(r, g, b, a);
     texture->allocateDescriptor(texturePool_.pool(), texturePool_.layout());
     return texture;
@@ -92,7 +95,10 @@ Mesh RenderContext::createMesh(const MeshData& data, const std::string& name) co
 }
 
 void RenderContext::destroyMesh(Mesh& mesh) const {
-    device_.destroyBuffer(mesh.vertexBuffer);
-    device_.destroyBuffer(mesh.indexBuffer);
+    if (!mesh.vertexBuffer.handle) return;
+    deletionQueue_.push([&device = device_, old = mesh]() mutable {
+        device.destroyBuffer(old.vertexBuffer);
+        device.destroyBuffer(old.indexBuffer);
+    });
     mesh = Mesh{};
 }

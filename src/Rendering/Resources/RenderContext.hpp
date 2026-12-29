@@ -13,6 +13,7 @@
 #include "ShaderLibrary.hpp"
 #include "Vertex.hpp" // MeshData
 
+class DeletionQueue;
 class Texture;
 class Shader;
 class VulkanDevice;
@@ -20,15 +21,17 @@ class TextureDescriptorPool;
 
 class RenderContext {
 public:
-    RenderContext(const VulkanDevice& device, const TextureDescriptorPool& texturePool,
+    RenderContext(const VulkanDevice& device, DeletionQueue& deletionQueue,
+                  const TextureDescriptorPool& texturePool,
                   const RenderTargetFormats& formats, VkPipelineLayout pipelineLayout);
     ~RenderContext();
 
     RenderContext(const RenderContext&)            = delete;
     RenderContext& operator=(const RenderContext&) = delete;
 
-    // Upload a mesh to the GPU / free it again. `name` labels its buffers.
+    // Uploads a mesh to the GPU. `name` labels its buffers.
     Mesh createMesh(const MeshData& data, const std::string& name) const;
+    // Empties `mesh` now; its buffers are freed once no frame in flight uses them.
     void destroyMesh(Mesh& mesh) const;
 
     // Solid-color texture already wired to the engine's texture set layout.
@@ -51,6 +54,7 @@ private:
     void            endSingleTime(VkCommandBuffer cmd) const;
 
     const VulkanDevice&          device_;
+    DeletionQueue&               deletionQueue_;
     const TextureDescriptorPool& texturePool_;
     ShaderLibrary                shaders_;
 };

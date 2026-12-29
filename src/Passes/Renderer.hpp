@@ -6,6 +6,7 @@
 // and therefore contains no Vulkan setup code of its own.
 // -----------------------------------------------------------------------------
 #include "CameraUniformBuffer.hpp"
+#include "DeletionQueue.hpp"
 #include "FrameResources.hpp"
 #include "GpuTimer.hpp"
 #include "IRenderBackend.hpp"
@@ -75,7 +76,9 @@ private:
     void recordFrame(VkCommandBuffer cmd, uint32_t imageIndex, const Scene& scene,
                      RenderMode mode);
 
+    // Destroyed bottom to top: the queue must outlive everything that pushes to it.
     VulkanDevice                   device_;
+    DeletionQueue                  deletionQueue_;
     Swapchain                      swapchain_;
     TextureDescriptorPool          texturePool_;
     CameraUniformBuffer            cameraUniforms_;

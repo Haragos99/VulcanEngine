@@ -19,8 +19,9 @@ SceneObject::~SceneObject() {
 }
 
 void SceneObject::uploadMesh(const MeshData& data) {
-    if (ctx_)
-        mesh_ = ctx_->createMesh(data, name);
+    if (!ctx_) return;
+    ctx_->destroyMesh(mesh_); // replacing a mesh must not leak the old one
+    mesh_ = ctx_->createMesh(data, name);
 }
 
 vmath::mat4 SceneObject::modelMatrix() const {

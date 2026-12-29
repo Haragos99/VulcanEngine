@@ -9,14 +9,15 @@
 #include <cstdint>
 #include <string>
 
+class DeletionQueue;
 class VulkanDevice;
 
 class Texture {
 public:
-    // Borrows the device, which must outlive the texture.
+    // Borrows the device and the queue, which must outlive the texture.
     // `name` labels its resources in validation messages and RenderDoc.
-    Texture(const VulkanDevice& device, std::string name);
-    ~Texture();
+    Texture(const VulkanDevice& device, DeletionQueue& deletionQueue, std::string name);
+    ~Texture(); // frees the image once no frame in flight uses it
 
     Texture(const Texture&)            = delete;
     Texture& operator=(const Texture&) = delete;
@@ -40,6 +41,7 @@ private:
     void            endSingleTime(VkCommandBuffer cmd) const;
 
     const VulkanDevice& device_;
+    DeletionQueue&      deletionQueue_;
     std::string         name_;
 
     GpuImage        image_;

@@ -15,8 +15,8 @@ Renderer::Renderer(GLFWwindow* window)
       texturePool_(device_),
       cameraUniforms_(device_),
       pipelineLayout_(device_, cameraUniforms_.layout(), texturePool_.layout()),
-      context_(std::make_unique<RenderContext>(device_, texturePool_, swapchain_.formats(),
-                                               pipelineLayout_.handle())),
+      context_(std::make_unique<RenderContext>(device_, deletionQueue_, texturePool_,
+                                               swapchain_.formats(), pipelineLayout_.handle())),
       skybox_(device_, swapchain_.formats(), pipelineLayout_.handle(), *context_),
       sceneRenderer_(pipelineLayout_.handle()),
       raytracer_(device_, swapchain_.formats()),
@@ -151,6 +151,7 @@ void Renderer::recordFrame(VkCommandBuffer cmd, uint32_t imageIndex, const Scene
 
 void Renderer::drawFrame(const FrameView& view, const Scene& scene, RenderMode mode) {
     frames_.waitForFrame(currentFrame_);
+    deletionQueue_.releaseFinished();
 
     uint32_t imageIndex = 0;
     VkResult acquire = vkAcquireNextImageKHR(device_.handle(), swapchain_.handle(), UINT64_MAX,
@@ -183,6 +184,7 @@ void Renderer::drawFrame(const FrameView& view, const Scene& scene, RenderMode m
         renderFinished, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
     vksync::submit(device_.graphicsQueue(), cmd, &wait, &signal,
                    frames_.inFlightFence(currentFrame_));
+    deletionQueue_.frameSubmitted();
 
     VkSwapchainKHR swapchains[] = {swapchain_.handle()};
     VkPresentInfoKHR present{};
