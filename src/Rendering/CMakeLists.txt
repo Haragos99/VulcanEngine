@@ -8,6 +8,7 @@ add_library(Rendering STATIC
     Resources/CameraUniformBuffer.cpp
     Resources/FrameResources.cpp
     Resources/GpuTimer.cpp
+    Resources/PipelineDesc.cpp
     Resources/RenderContext.cpp
     Resources/ScenePipelineLayout.cpp
     Resources/Shader.cpp

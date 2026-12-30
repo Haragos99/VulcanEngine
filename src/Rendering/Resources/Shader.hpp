@@ -25,8 +25,6 @@ public:
     void bind(VkCommandBuffer cmd, bool wireframe) const;
 
 private:
-    VkShaderModule createModule(const std::string& spvFile) const;
-
     VkDevice   device_           = VK_NULL_HANDLE;
     VkPipeline solidPipeline_    = VK_NULL_HANDLE;
     VkPipeline wireframePipeline_= VK_NULL_HANDLE;

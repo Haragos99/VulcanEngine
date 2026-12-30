@@ -430,13 +430,3 @@ VkImageView VulkanDevice::createImageView(VkImage image, VkFormat format,
     vkdebug::setName(device_, view, name);
     return view;
 }
-
-VkShaderModule VulkanDevice::createShaderModule(const std::vector<char>& code) const {
-    VkShaderModuleCreateInfo ci{};
-    ci.sType    = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    ci.codeSize = code.size();
-    ci.pCode    = reinterpret_cast<const uint32_t*>(code.data());
-    VkShaderModule module = VK_NULL_HANDLE;
-    check(vkCreateShaderModule(device_, &ci, nullptr, &module), "vkCreateShaderModule");
-    return module;
-}

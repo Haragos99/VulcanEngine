@@ -50,9 +50,6 @@ public:
     VkImageView createImageView(VkImage image, VkFormat format, VkImageAspectFlags aspect,
                                 const std::string& name) const;
 
-    // Creates a shader module from a SPIR-V blob; the caller destroys it.
-    VkShaderModule createShaderModule(const std::vector<char>& code) const;
-
 private:
     void createInstance();
     void setupDebugMessenger();

@@ -1,9 +1,9 @@
 #include "RaytraceRenderer.hpp"
 #include "Scene.hpp"
 #include "DebugUtils.hpp"
+#include "PipelineDesc.hpp"
 #include "VulkanUtils.hpp"
 
-#include <array>
 #include <cstring>
 
 using namespace vkutil;
@@ -97,86 +97,16 @@ void RaytraceRenderer::createDescriptors() {
 }
 
 void RaytraceRenderer::createPipeline(const RenderTargetFormats& formats) {
-    VkDevice dev = device_.handle();
-    VkShaderModule vert = device_.createShaderModule(readShader("rt.vert.spv"));
-    VkShaderModule frag = device_.createShaderModule(readShader("rt.frag.spv"));
-
-    VkPipelineShaderStageCreateInfo vs{};
-    vs.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    vs.stage  = VK_SHADER_STAGE_VERTEX_BIT;
-    vs.module = vert;
-    vs.pName  = "main";
-    VkPipelineShaderStageCreateInfo fs{};
-    fs.sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    fs.stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
-    fs.module = frag;
-    fs.pName  = "main";
-    VkPipelineShaderStageCreateInfo stages[] = {vs, fs};
-
-    // Fullscreen triangle: the vertex shader synthesises positions from the index.
-    VkPipelineVertexInputStateCreateInfo vertexInput{};
-    vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-
-    VkPipelineInputAssemblyStateCreateInfo ia{};
-    ia.sType    = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-
-    VkPipelineViewportStateCreateInfo vp{};
-    vp.sType         = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    vp.viewportCount = 1;
-    vp.scissorCount  = 1;
-
-    VkPipelineRasterizationStateCreateInfo raster{};
-    raster.sType       = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    raster.polygonMode = VK_POLYGON_MODE_FILL;
-    raster.cullMode    = VK_CULL_MODE_NONE;
-    raster.frontFace   = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-    raster.lineWidth   = 1.0f;
-
-    VkPipelineMultisampleStateCreateInfo ms{};
-    ms.sType                = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-
-    VkPipelineDepthStencilStateCreateInfo ds{};
-    ds.sType            = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    ds.depthTestEnable  = VK_FALSE;
-    ds.depthWriteEnable = VK_FALSE;
-
-    VkPipelineColorBlendAttachmentState ba{};
-    ba.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
-                        VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    VkPipelineColorBlendStateCreateInfo cb{};
-    cb.sType           = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    cb.attachmentCount = 1;
-    cb.pAttachments    = &ba;
-
-    std::array<VkDynamicState, 2> dyn = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-    VkPipelineDynamicStateCreateInfo dynState{};
-    dynState.sType             = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynState.dynamicStateCount = static_cast<uint32_t>(dyn.size());
-    dynState.pDynamicStates    = dyn.data();
-
-    const VkPipelineRenderingCreateInfo renderingInfo = formats.pipelineInfo();
-    VkGraphicsPipelineCreateInfo pi{};
-    pi.sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    pi.pNext               = &renderingInfo;
-    pi.stageCount          = 2;
-    pi.pStages             = stages;
-    pi.pVertexInputState   = &vertexInput;
-    pi.pInputAssemblyState = &ia;
-    pi.pViewportState      = &vp;
-    pi.pRasterizationState = &raster;
-    pi.pMultisampleState   = &ms;
-    pi.pDepthStencilState  = &ds;
-    pi.pColorBlendState    = &cb;
-    pi.pDynamicState       = &dynState;
-    pi.layout              = pipelineLayout_;
-    check(vkCreateGraphicsPipelines(dev, VK_NULL_HANDLE, 1, &pi, nullptr, &pipeline_),
-          "vkCreateGraphicsPipelines(raytracer)");
-    vkdebug::setName(dev, pipeline_, "Raytracer pipeline");
-
-    vkDestroyShaderModule(dev, frag, nullptr);
-    vkDestroyShaderModule(dev, vert, nullptr);
+    // No vertex input: the vertex shader builds a fullscreen triangle.
+    PipelineDesc desc;
+    desc.name           = "Raytracer pipeline";
+    desc.vertexShader   = "rt.vert.spv";
+    desc.fragmentShader = "rt.frag.spv";
+    desc.layout         = pipelineLayout_;
+    desc.formats        = formats;
+    desc.depthTest      = false;
+    desc.depthWrite     = false;
+    pipeline_ = createGraphicsPipeline(device_.handle(), desc);
 }
 
 void RaytraceRenderer::update(uint32_t frame, const vmath::mat4& invViewProj,
