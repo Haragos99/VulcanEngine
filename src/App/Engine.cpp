@@ -103,7 +103,5 @@ void Engine::cycleRenderMode() {
 
 void Engine::importModel(const std::string& path) {
     std::cout << "[Import] requested model: " << path << std::endl;
-    // Uploads use single-time command submissions, so drain in-flight work first.
-    renderer_->waitIdle();
     importer_->import(path, scene_);
 }

@@ -18,6 +18,7 @@
 #include "SkyboxRenderer.hpp"
 #include "Swapchain.hpp"
 #include "TextureDescriptorPool.hpp"
+#include "UploadContext.hpp"
 #include "VulkanDevice.hpp"
 
 #include <functional>
@@ -79,6 +80,7 @@ private:
     // Destroyed bottom to top: the queue must outlive everything that pushes to it.
     VulkanDevice                   device_;
     DeletionQueue                  deletionQueue_;
+    UploadContext                  uploads_;
     Swapchain                      swapchain_;
     TextureDescriptorPool          texturePool_;
     CameraUniformBuffer            cameraUniforms_;

@@ -14,6 +14,7 @@ add_library(Rendering STATIC
     Resources/ShaderLibrary.cpp
     Resources/Texture.cpp
     Resources/TextureDescriptorPool.cpp
+    Resources/UploadContext.cpp
 )
 target_include_directories(Rendering PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}

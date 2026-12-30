@@ -10,6 +10,7 @@
 #include <string>
 
 class DeletionQueue;
+class UploadContext;
 class VulkanDevice;
 
 class Texture {
@@ -22,10 +23,11 @@ public:
     Texture(const Texture&)            = delete;
     Texture& operator=(const Texture&) = delete;
 
+    // The pixels are copied at the start of the next frame.
     // Procedural 8x8 grey checkerboard (the engine's default texture).
-    void createCheckerboard();
+    void createCheckerboard(UploadContext& uploads);
     // Solid 1x1 color texture (mirrors DirectXEngine CreateSolidColorTexture).
-    void createSolidColor(float r, float g, float b, float a);
+    void createSolidColor(UploadContext& uploads, float r, float g, float b, float a);
 
     // Allocate and write the combined-image-sampler descriptor set from a pool.
     void allocateDescriptor(VkDescriptorPool pool, VkDescriptorSetLayout layout);
@@ -35,10 +37,8 @@ public:
     VkDescriptorSet descriptorSet() const { return set_; }
 
 private:
-    void createFromPixels(const void* pixels, uint32_t w, uint32_t h);
+    void createFromPixels(UploadContext& uploads, const void* pixels, uint32_t w, uint32_t h);
     void createSampler();
-    VkCommandBuffer beginSingleTime() const;
-    void            endSingleTime(VkCommandBuffer cmd) const;
 
     const VulkanDevice& device_;
     DeletionQueue&      deletionQueue_;

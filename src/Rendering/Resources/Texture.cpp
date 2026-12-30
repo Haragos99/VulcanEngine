@@ -1,12 +1,11 @@
 #include "Texture.hpp"
 #include "DebugUtils.hpp"
 #include "DeletionQueue.hpp"
-#include "Sync.hpp"
+#include "UploadContext.hpp"
 #include "VulkanDevice.hpp"
 #include "VulkanUtils.hpp"
 
 #include <array>
-#include <cstring>
 #include <utility>
 #include <vector>
 
@@ -25,7 +24,7 @@ Texture::~Texture() {
     });
 }
 
-void Texture::createCheckerboard() {
+void Texture::createCheckerboard(UploadContext& uploads) {
     const uint32_t w = 8, h = 8;
     std::array<uint8_t, w * h * 4> pixels{};
     for (uint32_t y = 0; y < h; ++y) {
@@ -39,81 +38,30 @@ void Texture::createCheckerboard() {
             pixels[i + 3] = 255;
         }
     }
-    createFromPixels(pixels.data(), w, h);
+    createFromPixels(uploads, pixels.data(), w, h);
     createSampler();
 }
 
-void Texture::createSolidColor(float r, float g, float b, float a) {
+void Texture::createSolidColor(UploadContext& uploads, float r, float g, float b, float a) {
     uint8_t px[4] = {
         static_cast<uint8_t>(r * 255.0f),
         static_cast<uint8_t>(g * 255.0f),
         static_cast<uint8_t>(b * 255.0f),
         static_cast<uint8_t>(a * 255.0f),
     };
-    createFromPixels(px, 1, 1);
+    createFromPixels(uploads, px, 1, 1);
     createSampler();
 }
 
-VkCommandBuffer Texture::beginSingleTime() const {
-    VkCommandBufferAllocateInfo ai{};
-    ai.sType              = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    ai.level              = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    ai.commandPool        = device_.commandPool();
-    ai.commandBufferCount = 1;
-    VkCommandBuffer cmd;
-    vkAllocateCommandBuffers(device_.handle(), &ai, &cmd);
-    VkCommandBufferBeginInfo bi{};
-    bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(cmd, &bi);
-    return cmd;
-}
-
-void Texture::endSingleTime(VkCommandBuffer cmd) const {
-    vkEndCommandBuffer(cmd);
-    vksync::submit(device_.graphicsQueue(), cmd);
-    vkQueueWaitIdle(device_.graphicsQueue());
-    vkFreeCommandBuffers(device_.handle(), device_.commandPool(), 1, &cmd);
-}
-
-void Texture::createFromPixels(const void* pixels, uint32_t w, uint32_t h) {
-    VkDeviceSize imageSize = static_cast<VkDeviceSize>(w) * h * 4;
-
-    GpuBuffer staging = device_.createBuffer(imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                                             BufferMemory::HostWritable, name_ + " staging");
-    std::memcpy(staging.mapped, pixels, static_cast<size_t>(imageSize));
+void Texture::createFromPixels(UploadContext& uploads, const void* pixels, uint32_t w,
+                               uint32_t h) {
+    const VkDeviceSize imageSize = static_cast<VkDeviceSize>(w) * h * 4;
 
     image_ = device_.createImage(w, h, VK_FORMAT_R8G8B8A8_SRGB,
                                  VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                                  name_);
 
-    // UNDEFINED -> TRANSFER_DST, copy, TRANSFER_DST -> SHADER_READ_ONLY.
-    VkCommandBuffer cmd = beginSingleTime();
-    VkImageMemoryBarrier2 barrier = vksync::imageBarrier(image_.handle, VK_IMAGE_ASPECT_COLOR_BIT);
-    barrier.oldLayout     = VK_IMAGE_LAYOUT_UNDEFINED;
-    barrier.newLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    barrier.srcStageMask  = VK_PIPELINE_STAGE_2_NONE; // new image, nothing to wait for
-    barrier.srcAccessMask = VK_ACCESS_2_NONE;
-    barrier.dstStageMask  = VK_PIPELINE_STAGE_2_COPY_BIT;
-    barrier.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    vksync::recordBarriers(cmd, &barrier, 1);
-
-    VkBufferImageCopy region{};
-    region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    region.imageSubresource.layerCount = 1;
-    region.imageExtent                 = {w, h, 1};
-    vkCmdCopyBufferToImage(cmd, staging.handle, image_.handle, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-
-    barrier.oldLayout     = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    barrier.newLayout     = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    barrier.srcStageMask  = VK_PIPELINE_STAGE_2_COPY_BIT;
-    barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    barrier.dstStageMask  = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-    barrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-    vksync::recordBarriers(cmd, &barrier, 1);
-    endSingleTime(cmd);
-
-    device_.destroyBuffer(staging);
+    uploads.uploadImage(image_, w, h, pixels, imageSize, name_);
 
     view_ = device_.createImageView(image_.handle, VK_FORMAT_R8G8B8A8_SRGB,
                                     VK_IMAGE_ASPECT_COLOR_BIT, name_ + " view");

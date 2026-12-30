@@ -11,11 +11,12 @@ using namespace vkutil;
 
 Renderer::Renderer(GLFWwindow* window)
     : device_(window),
+      uploads_(device_, deletionQueue_),
       swapchain_(device_, window),
       texturePool_(device_),
       cameraUniforms_(device_),
       pipelineLayout_(device_, cameraUniforms_.layout(), texturePool_.layout()),
-      context_(std::make_unique<RenderContext>(device_, deletionQueue_, texturePool_,
+      context_(std::make_unique<RenderContext>(device_, deletionQueue_, uploads_, texturePool_,
                                                swapchain_.formats(), pipelineLayout_.handle())),
       skybox_(device_, swapchain_.formats(), pipelineLayout_.handle(), *context_),
       sceneRenderer_(pipelineLayout_.handle()),
@@ -118,6 +119,7 @@ void Renderer::recordCommandBuffer(VkCommandBuffer cmd, uint32_t imageIndex,
 void Renderer::recordFrame(VkCommandBuffer cmd, uint32_t imageIndex, const Scene& scene,
                            RenderMode mode) {
     const GpuTimer::Scope frameScope(gpuTimer_, cmd, "Frame");
+    uploads_.record(cmd); // copies are not allowed while rendering
     beginRendering(cmd, imageIndex);
 
     VkViewport viewport{};
