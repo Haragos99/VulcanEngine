@@ -14,17 +14,18 @@
 #include "Vertex.hpp" // MeshData
 
 class DeletionQueue;
+class DescriptorAllocator;
 class Texture;
 class Shader;
 class VulkanDevice;
-class TextureDescriptorPool;
+class ScenePipelineLayout;
 class UploadContext;
 
 class RenderContext {
 public:
     RenderContext(const VulkanDevice& device, DeletionQueue& deletionQueue,
-                  UploadContext& uploads, const TextureDescriptorPool& texturePool,
-                  const RenderTargetFormats& formats, VkPipelineLayout pipelineLayout);
+                  UploadContext& uploads, DescriptorAllocator& descriptors,
+                  const RenderTargetFormats& formats, const ScenePipelineLayout& pipelineLayout);
     ~RenderContext();
 
     RenderContext(const RenderContext&)            = delete;
@@ -50,9 +51,10 @@ private:
     GpuBuffer createFilledBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage,
                                  const std::string& name) const;
 
-    const VulkanDevice&          device_;
-    DeletionQueue&               deletionQueue_;
-    UploadContext&               uploads_;
-    const TextureDescriptorPool& texturePool_;
-    ShaderLibrary                shaders_;
+    const VulkanDevice&   device_;
+    DeletionQueue&        deletionQueue_;
+    UploadContext&        uploads_;
+    DescriptorAllocator&  descriptors_;
+    VkDescriptorSetLayout textureSetLayout_;
+    ShaderLibrary         shaders_;
 };

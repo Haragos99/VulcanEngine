@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 #include "CameraUniformBuffer.hpp"
 #include "DeletionQueue.hpp"
+#include "DescriptorAllocator.hpp"
 #include "FrameResources.hpp"
 #include "GpuTimer.hpp"
 #include "IRenderBackend.hpp"
@@ -17,7 +18,6 @@
 #include "ScenePipelineLayout.hpp"
 #include "SkyboxRenderer.hpp"
 #include "Swapchain.hpp"
-#include "TextureDescriptorPool.hpp"
 #include "UploadContext.hpp"
 #include "VulkanDevice.hpp"
 
@@ -77,12 +77,13 @@ private:
     void recordFrame(VkCommandBuffer cmd, uint32_t imageIndex, const Scene& scene,
                      RenderMode mode);
 
-    // Destroyed bottom to top: the queue must outlive everything that pushes to it.
+    // Destroyed bottom to top: the queue must outlive everything that pushes to it,
+    // and the allocator must outlive the queue, which gives sets back to it.
     VulkanDevice                   device_;
+    DescriptorAllocator            descriptors_;
     DeletionQueue                  deletionQueue_;
     UploadContext                  uploads_;
     Swapchain                      swapchain_;
-    TextureDescriptorPool          texturePool_;
     CameraUniformBuffer            cameraUniforms_;
     ScenePipelineLayout            pipelineLayout_;
     std::unique_ptr<RenderContext> context_;

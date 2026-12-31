@@ -6,6 +6,7 @@ add_library(Rendering STATIC
     Core/VmaImplementation.cpp
     Core/VulkanDevice.cpp
     Resources/CameraUniformBuffer.cpp
+    Resources/DescriptorAllocator.cpp
     Resources/FrameResources.cpp
     Resources/GpuTimer.cpp
     Resources/PipelineDesc.cpp
@@ -14,7 +15,6 @@ add_library(Rendering STATIC
     Resources/Shader.cpp
     Resources/ShaderLibrary.cpp
     Resources/Texture.cpp
-    Resources/TextureDescriptorPool.cpp
     Resources/UploadContext.cpp
 )
 target_include_directories(Rendering PUBLIC

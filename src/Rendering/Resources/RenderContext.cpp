@@ -1,23 +1,25 @@
 #include "RenderContext.hpp"
 #include "DeletionQueue.hpp"
+#include "DescriptorAllocator.hpp"
+#include "ScenePipelineLayout.hpp"
 #include "Shader.hpp"
 #include "Texture.hpp"
-#include "TextureDescriptorPool.hpp"
 #include "UploadContext.hpp"
 #include "VulkanDevice.hpp"
 
 RenderContext::RenderContext(const VulkanDevice& device, DeletionQueue& deletionQueue,
-                             UploadContext& uploads, const TextureDescriptorPool& texturePool,
+                             UploadContext& uploads, DescriptorAllocator& descriptors,
                              const RenderTargetFormats& formats,
-                             VkPipelineLayout pipelineLayout)
+                             const ScenePipelineLayout& pipelineLayout)
     : device_(device),
       deletionQueue_(deletionQueue),
       uploads_(uploads),
-      texturePool_(texturePool),
-      shaders_(device.handle(), formats, pipelineLayout) {
+      descriptors_(descriptors),
+      textureSetLayout_(pipelineLayout.textureSetLayout()),
+      shaders_(device.handle(), formats, pipelineLayout.handle()) {
     defaultTexture = std::make_shared<Texture>(device_, deletionQueue_, "Checkerboard texture");
     defaultTexture->createCheckerboard(uploads_);
-    defaultTexture->allocateDescriptor(texturePool_.pool(), texturePool_.layout());
+    defaultTexture->allocateDescriptor(descriptors_, textureSetLayout_);
 
     defaultShader = shaders_.get("shader.vert.spv", "shader.frag.spv");
 }
@@ -28,7 +30,7 @@ std::shared_ptr<Texture> RenderContext::createSolidColorTexture(float r, float g
                                                                 float a) const {
     auto texture = std::make_shared<Texture>(device_, deletionQueue_, "Solid color texture");
     texture->createSolidColor(uploads_, r, g, b, a);
-    texture->allocateDescriptor(texturePool_.pool(), texturePool_.layout());
+    texture->allocateDescriptor(descriptors_, textureSetLayout_);
     return texture;
 }
 

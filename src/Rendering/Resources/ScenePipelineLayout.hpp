@@ -8,17 +8,17 @@
 
 class ScenePipelineLayout {
 public:
-    ScenePipelineLayout(const VulkanDevice& device,
-                        VkDescriptorSetLayout cameraSetLayout,
-                        VkDescriptorSetLayout textureSetLayout);
+    ScenePipelineLayout(const VulkanDevice& device, VkDescriptorSetLayout cameraSetLayout);
     ~ScenePipelineLayout();
 
     ScenePipelineLayout(const ScenePipelineLayout&)            = delete;
     ScenePipelineLayout& operator=(const ScenePipelineLayout&) = delete;
 
-    VkPipelineLayout handle() const { return layout_; }
+    VkPipelineLayout      handle()           const { return layout_; }
+    VkDescriptorSetLayout textureSetLayout() const { return textureSetLayout_; }
 
 private:
-    const VulkanDevice& device_;
-    VkPipelineLayout    layout_ = VK_NULL_HANDLE;
+    const VulkanDevice&   device_;
+    VkDescriptorSetLayout textureSetLayout_ = VK_NULL_HANDLE;
+    VkPipelineLayout      layout_           = VK_NULL_HANDLE;
 };

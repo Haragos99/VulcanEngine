@@ -7,7 +7,6 @@
 
 #include <array>
 #include <utility>
-#include <vector>
 
 using namespace vkutil;
 
@@ -16,8 +15,9 @@ Texture::Texture(const VulkanDevice& device, DeletionQueue& deletionQueue, std::
 
 Texture::~Texture() {
     if (!image_.handle) return;
-    deletionQueue_.push([&device = device_, sampler = sampler_, view = view_,
-                         image = image_]() mutable {
+    deletionQueue_.push([&device = device_, descriptors = descriptors_, set = set_,
+                         sampler = sampler_, view = view_, image = image_]() mutable {
+        if (descriptors) descriptors->free(set);
         vkDestroySampler(device.handle(), sampler, nullptr);
         vkDestroyImageView(device.handle(), view, nullptr);
         device.destroyImage(image);
@@ -81,32 +81,14 @@ void Texture::createSampler() {
     vkdebug::setName(device_.handle(), sampler_, name_ + " sampler");
 }
 
-void Texture::allocateDescriptor(VkDescriptorPool pool, VkDescriptorSetLayout layout) {
-    VkDescriptorSetAllocateInfo ai{};
-    ai.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    ai.descriptorPool     = pool;
-    ai.descriptorSetCount = 1;
-    ai.pSetLayouts        = &layout;
-    check(vkAllocateDescriptorSets(device_.handle(), &ai, &set_), "Texture descriptor set");
-    vkdebug::setName(device_.handle(), set_, name_ + " set");
-
-    VkDescriptorImageInfo imgInfo{};
-    imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    imgInfo.imageView   = view_;
-    imgInfo.sampler     = sampler_;
-
-    VkWriteDescriptorSet w{};
-    w.sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    w.dstSet          = set_;
-    w.dstBinding      = 0;
-    w.descriptorType  = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    w.descriptorCount = 1;
-    w.pImageInfo      = &imgInfo;
-    vkUpdateDescriptorSets(device_.handle(), 1, &w, 0, nullptr);
+void Texture::allocateDescriptor(DescriptorAllocator& descriptors, VkDescriptorSetLayout layout) {
+    descriptors_ = &descriptors;
+    set_         = descriptors.allocate(layout, name_ + " set");
+    writeTexture(device_.handle(), set_.handle, 0, view_, sampler_);
 }
 
 void Texture::bind(VkCommandBuffer cmd, VkPipelineLayout pipelineLayout, uint32_t setIndex) const {
-    if (set_ == VK_NULL_HANDLE) return;
+    if (set_.handle == VK_NULL_HANDLE) return;
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout,
-                            setIndex, 1, &set_, 0, nullptr);
+                            setIndex, 1, &set_.handle, 0, nullptr);
 }

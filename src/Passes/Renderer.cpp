@@ -11,16 +11,16 @@ using namespace vkutil;
 
 Renderer::Renderer(GLFWwindow* window)
     : device_(window),
+      descriptors_(device_),
       uploads_(device_, deletionQueue_),
       swapchain_(device_, window),
-      texturePool_(device_),
-      cameraUniforms_(device_),
-      pipelineLayout_(device_, cameraUniforms_.layout(), texturePool_.layout()),
-      context_(std::make_unique<RenderContext>(device_, deletionQueue_, uploads_, texturePool_,
-                                               swapchain_.formats(), pipelineLayout_.handle())),
+      cameraUniforms_(device_, descriptors_),
+      pipelineLayout_(device_, cameraUniforms_.layout()),
+      context_(std::make_unique<RenderContext>(device_, deletionQueue_, uploads_, descriptors_,
+                                               swapchain_.formats(), pipelineLayout_)),
       skybox_(device_, swapchain_.formats(), pipelineLayout_.handle(), *context_),
       sceneRenderer_(pipelineLayout_.handle()),
-      raytracer_(device_, swapchain_.formats()),
+      raytracer_(device_, descriptors_, swapchain_.formats()),
       frames_(device_, swapchain_.imageCount()),
       gpuTimer_(device_) {}
 
